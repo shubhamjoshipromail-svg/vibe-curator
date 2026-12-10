@@ -7,3 +7,4 @@ export * from './dither/cpu';
 export * from './gl/contract';
 export * from './gl/harness';
 export * from './renderer';
+export * from './selftest';

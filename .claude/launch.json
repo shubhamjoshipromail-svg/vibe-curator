@@ -12,6 +12,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "preview", "--", "--port", "5179"],
       "port": 5179
+    },
+    {
+      "name": "playground",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "packages/playground", "run", "dev"],
+      "port": 5180
     }
   ]
 }
