@@ -13,13 +13,18 @@ export function rgbToHex(rgb: RGB): string {
   return '#' + rgb.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
 }
 
-function linear(c: number): number {
+/** One sRGB channel, 0..1, to linear light. */
+export function srgbToLinear(c: number): number {
   return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 }
 
-/** sRGB in 0..1 to OKLab (Björn Ottosson's matrices). The GPU shader mirrors this. */
+/** sRGB in 0..1 to OKLab. */
 export function srgbToOklab(r: number, g: number, b: number): Lab {
-  const lr = linear(r), lg = linear(g), lb = linear(b);
+  return linearToOklab(srgbToLinear(r), srgbToLinear(g), srgbToLinear(b));
+}
+
+/** Linear RGB in 0..1 to OKLab (Björn Ottosson's matrices). The GPU shader mirrors this. */
+export function linearToOklab(lr: number, lg: number, lb: number): Lab {
   const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
   const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
   const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);

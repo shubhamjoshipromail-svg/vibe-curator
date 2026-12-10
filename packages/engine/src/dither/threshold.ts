@@ -31,11 +31,6 @@ export function bayerMatrix(n: 2 | 4 | 8): Float32Array {
   return Float32Array.from(m, (v) => (v + 0.5) / (n * n));
 }
 
-/** How far the pattern may push a colour. Two colours get the full range. */
-export function spreadFor(paletteSize: number, strength: number): number {
-  return strength * Math.min(1, 1.26 / Math.cbrt(paletteSize));
-}
-
 /** Whole steps the pattern has moved. 0 whenever animate is 0. */
 export function frameOffset(time: number, animate: number): number {
   return Math.floor(time * 24 * animate);

@@ -12,9 +12,9 @@ const grey = (w: number, h: number, v: number, a = 255): Raster => {
 };
 const lum = (r: Raster) => Array.from({ length: r.width * r.height }, (_, i) => r.data[i * 4]);
 
-it('dithers 2x2 grey 120 with Bayer 2 into black, white, white, black', () => {
+it('dithers 2x2 grey 120 (19% light) with Bayer 2 into one white pixel of four', () => {
   const t = makeThreshold({ mode: 'bayer2', grid: 16, strength: 1, animate: 0, cell: 6, angle: 45 }, 0);
-  expect(lum(ditherThreshold(grey(2, 2, 120), MONO, t, 1))).toEqual([0, 255, 255, 0]);
+  expect(lum(ditherThreshold(grey(2, 2, 120), MONO, t, 1))).toEqual([0, 0, 255, 0]);
 });
 it('with strength 0 picks the nearest colour everywhere', () => {
   const t = makeThreshold({ mode: 'bayer8', grid: 16, strength: 0, animate: 0, cell: 6, angle: 45 }, 0);
@@ -45,8 +45,17 @@ it('only ever outputs palette colours', () => {
   const out = ditherDiffusion(img, pal, 'floyd-steinberg', 1);
   for (let i = 0; i < 256; i++) expect(hexes.has(rgbToHex([out.data[i * 4], out.data[i * 4 + 1], out.data[i * 4 + 2]]))).toBe(true);
 });
-it('keeps roughly half the pixels white for a mid grey under Atkinson', () => {
-  const white = lum(ditherDiffusion(grey(32, 32, 128), MONO, 'atkinson', 1)).filter((v) => v === 255).length;
-  expect(white).toBeGreaterThan(1024 * 0.35);
-  expect(white).toBeLessThan(1024 * 0.65);
+it('preserves average light: grey 188 is half light, so Bayer 4 makes exactly half the pixels white', () => {
+  const t = makeThreshold({ mode: 'bayer4', grid: 16, strength: 1, animate: 0, cell: 6, angle: 45 }, 0);
+  expect(lum(ditherThreshold(grey(16, 16, 188), MONO, t, 1)).filter((v) => v === 255).length).toBe(128);
+});
+it('leaves pure black and pure white alone under a pattern', () => {
+  const t = makeThreshold({ mode: 'bayer8', grid: 16, strength: 1, animate: 0, cell: 6, angle: 45 }, 0);
+  expect(lum(ditherThreshold(grey(8, 8, 0), MONO, t, 1))).toEqual(new Array(64).fill(0));
+  expect(lum(ditherThreshold(grey(8, 8, 255), MONO, t, 1))).toEqual(new Array(64).fill(255));
+});
+it('preserves average light under Floyd-Steinberg: grey 188 comes out close to half white', () => {
+  const white = lum(ditherDiffusion(grey(32, 32, 188), MONO, 'floyd-steinberg', 1)).filter((v) => v === 255).length;
+  expect(white).toBeGreaterThan(1024 * 0.45);
+  expect(white).toBeLessThan(1024 * 0.55);
 });

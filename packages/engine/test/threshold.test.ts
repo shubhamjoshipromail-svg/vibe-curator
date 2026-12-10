@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { BLUE_NOISE_64 } from '../src/dither/blue-noise-64';
-import { bayerMatrix, frameOffset, makeThreshold, spreadFor } from '../src/dither/threshold';
+import { bayerMatrix, frameOffset, makeThreshold } from '../src/dither/threshold';
 
 it('gives the 2x2 Bayer thresholds', () => {
   expect(Array.from(bayerMatrix(2))).toEqual([0.125, 0.625, 0.875, 0.375]);
@@ -8,11 +8,6 @@ it('gives the 2x2 Bayer thresholds', () => {
 it('uses every Bayer 8 rank once', () => {
   const m = Array.from(bayerMatrix(8)).map((v) => Math.round(v * 64 - 0.5)).sort((a, b) => a - b);
   expect(m).toEqual(Array.from({ length: 64 }, (_, i) => i));
-});
-it('gives full spread to a two-colour palette and less to sixteen', () => {
-  expect(spreadFor(2, 1)).toBeCloseTo(1, 5);
-  expect(spreadFor(16, 1)).toBeCloseTo(0.5, 2);
-  expect(spreadFor(2, 0)).toBe(0);
 });
 it('holds the pattern still when animate is 0 and moves it otherwise', () => {
   expect(frameOffset(10, 0)).toBe(0);
