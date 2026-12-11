@@ -7,14 +7,26 @@
  */
 import type { RGB } from './color';
 import type { Raster } from './palette';
-import type { Renderer } from './renderer';
 import { loopSeconds, type Scene } from './scene';
 
 /** A scene together with its picture, so it can be opened anywhere. This is the `.vibe.json` file. */
 export interface SceneBundle {
   version: 1;
   scene: Scene;
-  source: { kind: 'image' | 'video'; dataUrl: string };
+  /** The picture or clip, inline. A built-in animated scene carries none. */
+  source: { kind: 'image' | 'video'; dataUrl: string } | { kind: 'procedural' };
+  /** An optional looping music track, inline. */
+  music?: { name: string; dataUrl: string };
+  /** What a library shows for this scene. */
+  meta?: { name: string; description?: string; tags?: string[] };
+}
+
+/** Anything that can draw the scene at a given time and be read back. A Runtime's frames() or a bare Renderer. */
+export interface Frames {
+  render(time: number): unknown;
+  readGrid(): Raster;
+  palette(): RGB[];
+  scene(): Scene;
 }
 
 /** JSON merge patch (RFC 7396): objects merge, everything else replaces, null removes. One addition, below. */
@@ -134,7 +146,7 @@ export interface LoopOptions {
   scale?: number;
 }
 
-function loopPlan(renderer: Renderer, opts: LoopOptions, defaultFps: number) {
+function loopPlan(renderer: Frames, opts: LoopOptions, defaultFps: number) {
   const grid = renderer.readGrid();
   const fps = Math.min(60, Math.max(1, opts.fps ?? defaultFps));
   const seconds = Math.min(20, Math.max(0.1, opts.seconds ?? loopSeconds(renderer.scene())));
@@ -143,7 +155,7 @@ function loopPlan(renderer: Renderer, opts: LoopOptions, defaultFps: number) {
 }
 
 /** Render the scene's loop to a GIF. */
-export function renderGif(renderer: Renderer, opts: LoopOptions = {}): Blob {
+export function renderGif(renderer: Frames, opts: LoopOptions = {}): Blob {
   renderer.render(0);
   const { fps, scale, frames } = loopPlan(renderer, opts, 12);
   const palette = renderer.palette();
@@ -160,7 +172,7 @@ export function renderGif(renderer: Renderer, opts: LoopOptions = {}): Blob {
 }
 
 /** Record the scene's loop with the browser's own video recorder. Takes as long as the clip is. */
-export async function recordVideo(renderer: Renderer, opts: LoopOptions = {}): Promise<Blob> {
+export async function recordVideo(renderer: Frames, opts: LoopOptions = {}): Promise<Blob> {
   if (typeof MediaRecorder === 'undefined') throw new Error('This browser cannot record video.');
   renderer.render(0);
   const { fps, scale, frames } = loopPlan(renderer, opts, 30);

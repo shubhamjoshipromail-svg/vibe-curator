@@ -31,6 +31,16 @@ async function run(api: PageApi, cmd: Command, token: string): Promise<unknown> 
     case 'patch': return api.patchScene(cmd.patch);
     case 'add_effect': return api.addEffect(cmd.effect);
     case 'describe': return api.describe();
+    case 'open_builtin': return api.openBuiltin(String(cmd.ref), cmd.look as string | undefined);
+    case 'set_music': {
+      if (!cmd.fileUrl) return api.setMusic(null);
+      const res = await fetch(String(cmd.fileUrl), { headers: { 'X-Vibe-Token': token } });
+      if (!res.ok) throw new Error(`The local server could not hand over the file (${res.status}).`);
+      return api.setMusic(await res.blob(), String(cmd.name));
+    }
+    case 'save_project': return api.saveProject(cmd.name as string | undefined, Boolean(cmd.copy));
+    case 'list_projects': return api.listProjects();
+    case 'open_project': return api.openProject(String(cmd.id));
     case 'screenshot': {
       const blob = await api.screenshot();
       return { mime: blob.type, base64: await blobToBase64(blob) };

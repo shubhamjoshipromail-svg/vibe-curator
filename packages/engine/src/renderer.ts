@@ -11,6 +11,8 @@ import { ditherDiffusion } from './dither/cpu';
 import { BLUE_NOISE_64 } from './dither/blue-noise-64';
 import { bayerMatrix, frameOffset, patternShift } from './dither/threshold';
 import { applyToneToRaster, isNeutral, toneFactors } from './tone';
+import { effectScale, effectiveMotion, gradeFactors } from './feel';
+import type { AudioLevels } from './audio-math';
 import { HARNESS_LINE_OFFSET, buildEffectFragment, guardEffectSource } from './gl/harness';
 import { compileFragment, linkProgram, type Program } from './gl/program';
 import { BLIT_FRAGMENT, DITHER_FRAGMENT, SOURCE_FRAGMENT, VERTEX } from './gl/shaders';
@@ -44,6 +46,10 @@ export interface Renderer {
   toPNG(scale?: number): Promise<Blob>;
   /** The colours the picture is being reduced to right now. */
   palette(): RGB[];
+  /** Live sound levels for audio-reactive effects, or null to fall back to the slow built-in swell. */
+  setAudio(levels: AudioLevels | null): void;
+  /** Say that the source is a stage canvas that has already applied the scene's motion. */
+  setStaged(on: boolean): void;
   /** The scene in use. */
   scene(): Scene;
   resize(width: number, height: number): void;
@@ -118,6 +124,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   let sourceVersion = 0;
   let sceneVersion = 0;
   let lastFrameKey: string | null = null;
+  let audioLevels: AudioLevels | null = null;
+  let staged = false;
   // Which source and colour count the automatic palette was taken from; null until it has been.
   let autoPaletteKey: string | null = null;
 
@@ -307,8 +315,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     const u = program.uniforms;
     if (u.uTime) gl.uniform1f(u.uTime, time);
     if (u.uResolution) gl.uniform2f(u.uResolution, to.width, to.height);
-    if (u.uEnergy) gl.uniform1f(u.uEnergy, energyAt(time));
-    if (u.uIntensity) gl.uniform1f(u.uIntensity, effect.intensity);
+    if (u.uEnergy) gl.uniform1f(u.uEnergy, audioLevels ? Math.min(1, 0.25 + audioLevels.energy * 1.5) : energyAt(time));
+    if (u.uIntensity) gl.uniform1f(u.uIntensity, Math.min(1, effect.intensity * effectScale(scene.feel)));
     for (let i = 0; i < 4; i++) {
       const loc = u[`uP${i}`];
       if (loc) gl.uniform1f(loc, effect.params[i]?.value ?? 0);
@@ -321,8 +329,9 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     };
     if (u.uPaletteLo) gl.uniformMatrix4fv(u.uPaletteLo, false, matrix(ramp.slice(0, 4)));
     if (u.uPaletteHi) gl.uniformMatrix4fv(u.uPaletteHi, false, matrix(ramp.slice(4, 8)));
-    if (u.uAudioLo) gl.uniform4f(u.uAudioLo, 0, 0, 0, 0);
-    if (u.uAudioHi) gl.uniform4f(u.uAudioHi, 0, 0, 0, 0);
+    const b = audioLevels?.bands ?? [];
+    if (u.uAudioLo) gl.uniform4f(u.uAudioLo, b[0] ?? 0, b[1] ?? 0, b[2] ?? 0, b[3] ?? 0);
+    if (u.uAudioHi) gl.uniform4f(u.uAudioHi, b[4] ?? 0, b[5] ?? 0, b[6] ?? 0, b[7] ?? 0);
     draw(to, to.width, to.height);
   }
 
@@ -387,7 +396,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
 
   function render(time: number): boolean {
     if (lost || !canvas.width || !canvas.height) return false;
-    if (sourceIsVideo || !sourceReady) {
+    // A staged canvas is redrawn by its owner at any time, so it is read afresh like video.
+    if (sourceIsVideo || staged || !sourceReady) {
       const fresh = uploadSource();
       if (!fresh && !sourceReady) return false; // nothing to show yet; keep whatever is on screen
     }
@@ -398,7 +408,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     // core to redraw the same frame sixty times a second.
     const d = scene.dither;
     const usesPattern = d.mode !== 'none' && d.mode !== 'floyd-steinberg' && d.mode !== 'atkinson';
-    const moving = sourceIsVideo || scene.motion.kind !== 'none' || scene.effects.some((e) => e.enabled);
+    const moving = sourceIsVideo || staged || effectiveMotion(scene).kind !== 'none' || scene.effects.some((e) => e.enabled);
     const frameKey = moving
       ? null
       : `${sceneVersion}|${sourceVersion}|${canvas.width}x${canvas.height}|${usesPattern ? frameOffset(time, d.animate) : 0}`;
@@ -416,10 +426,15 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     gl.uniform2f(su.uCover,
       sourceAspect > canvasAspect ? canvasAspect / sourceAspect : 1,
       sourceAspect > canvasAspect ? 1 : sourceAspect / canvasAspect);
-    gl.uniform1i(su.uMotion, scene.motion.kind === 'drift' ? 1 : scene.motion.kind === 'flow' ? 2 : 0);
-    gl.uniform1f(su.uAmount, scene.motion.amount);
-    gl.uniform1f(su.uSpeed, scene.motion.speed);
+    // When a stage feeds the renderer it has already moved the picture.
+    const motion = staged ? { kind: 'none' as const, amount: 0, speed: 1 } : effectiveMotion(scene);
+    gl.uniform1i(su.uMotion, motion.kind === 'drift' ? 1 : motion.kind === 'flow' ? 2 : 0);
+    gl.uniform1f(su.uAmount, motion.amount);
+    gl.uniform1f(su.uSpeed, motion.speed);
     gl.uniform1f(su.uTime, time);
+    const grade = gradeFactors(scene.feel);
+    gl.uniform1i(su.uGradeOn, grade.on ? 1 : 0);
+    if (grade.on) gl.uniform4f(su.uGrade, grade.warmth, grade.vignette, grade.glow, grade.haze);
     const toned = !isNeutral(scene.tone);
     gl.uniform1i(su.uToneOn, toned ? 1 : 0);
     if (toned) {
@@ -498,6 +513,10 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       if (cpuGrid) return { width: cpuGrid.width, height: cpuGrid.height, data: new Uint8ClampedArray(cpuGrid.data) };
       return readTarget(grid);
     },
+
+    setAudio(levels) { audioLevels = levels; },
+
+    setStaged(on) { staged = on; lastFrameKey = null; },
 
     palette: () => palette.map((c) => [...c] as RGB),
 

@@ -19,8 +19,8 @@ it('builds an ES 3.00 fragment around the effect', () => {
   expect(f).toContain('vec4 effect(vec2 uv, vec4 src)');
   expect(f).toContain('void main()');
 });
-it('ships seven built-in effects that all pass the guard and fit a scene', () => {
-  expect(BUILTIN_EFFECTS.length).toBe(7);
+it('ships ten built-in effects that all pass the guard and fit a scene', () => {
+  expect(BUILTIN_EFFECTS.length).toBe(10);
   for (const e of BUILTIN_EFFECTS) expect(guardEffectSource(e.glsl).ok).toBe(true);
   const scene = { ...defaultScene({ kind: 'image', ref: 'a.png' }), effects: BUILTIN_EFFECTS };
   expect(validateScene(scene)).toMatchObject({ ok: true });
@@ -28,7 +28,7 @@ it('ships seven built-in effects that all pass the guard and fit a scene', () =>
 it('states the contract signature and drops the ES 1.00 section', () => {
   expect(EFFECT_CONTRACT).toContain('vec4 effect(vec2 uv, vec4 src)');
   expect(EFFECT_CONTRACT).not.toContain('GLSL ES 1.00');
-  expect(EFFECT_CONTRACT).toContain('audio() currently returns 0');
+  expect(EFFECT_CONTRACT).toContain('audio() is live once');
 });
 
 const wrap = (body: string) => `vec4 effect(vec2 uv, vec4 src){ ${body} return src; }`;

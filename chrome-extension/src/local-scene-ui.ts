@@ -17,7 +17,7 @@ export function setUpSceneFiles(stage: HTMLElement, status: HTMLElement): void {
     layer.hidden = !active;
     clear.hidden = !active;
     use.textContent = active ? 'Use another scene file' : 'Use a scene file';
-    if (bundle) player = await startPlayer(layer, bundle);
+    if (bundle) player = await startPlayer(layer, bundle, { sound: false });
   }
 
   async function take(file: File): Promise<void> {

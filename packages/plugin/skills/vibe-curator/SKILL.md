@@ -1,6 +1,6 @@
 ---
 name: vibe-curator
-description: Use when asked to dither a picture or clip, make pixel-art, 1-bit, halftone or retro-screen looks, write a live shader effect over an image or video, or produce an animated wallpaper, GIF loop or self-playing page from one. Drives the vibe-curator tools.
+description: Use when asked to dither a picture or clip, make pixel-art, 1-bit, halftone, neon, text-mosaic or retro-screen looks, bring a still to life with rain, flame or flicker, add ambience or music, write a live shader effect over an image or video, or produce an animated wallpaper, GIF loop or self-playing page. Drives the vibe-curator tools.
 ---
 
 # Vibe Curator
@@ -13,12 +13,14 @@ keys, nothing uploaded.
 
 1. `get_guide` once. It lists the looks, dither modes, palettes, built-in
    effects, every field's allowed range, and the contract for writing effects.
-2. `create_scene` with an absolute path to an image, a video, or a `.vibe.json`.
-   Optionally pass a `look` id as a starting point.
+2. `create_scene` with an absolute path to an image, a video, or a `.vibe.json`,
+   or with `builtin` (`living-koi`, `drifting-cloud`, `blooming-flower`) for an
+   animated scene that needs no file. Optionally pass a `look` id.
 3. `screenshot`. Look at it. This is the only way to know what the person sees.
 4. Change it with `update_scene` (a partial scene: only the fields to change)
    or `add_effect` (a shader you write). Then `screenshot` again.
-5. Repeat 4 until it matches what was asked. Then `export_scene`.
+5. Repeat 4 until it matches what was asked. Then `export_scene` for a file,
+   or `save_project` to keep it in the person's library in the tab.
 
 Do not describe a result you have not looked at.
 
@@ -41,6 +43,40 @@ Do not describe a result you have not looked at.
 - **Movement.** `motion.kind` `drift` or `flow` moves a still gently;
   `dither.animate` makes the grain itself shimmer. Keep `motion.amount` small
   (0.02 to 0.06).
+
+## Making it feel alive
+
+All of these are scene fields, changed with `update_scene`. Ranges are in
+`get_guide` under `sceneFields`. Lists (`treatments`, `living`, `effects`)
+replace whole, so send every entry you want to keep.
+
+- **Feel.** `feel` is six 0-to-1 controls named for a feeling: `mood` (cool to
+  warm), `motion` (still to alive), `depth`, `glow`, `atmosphere` (clear to
+  hazy), `intensity`. Use them when someone asks for "warmer" or "dreamier"
+  rather than a number. `mood` 0.5 and `motion` 0.5 change nothing.
+- **Treatments** redraw the picture from its own movement and edges:
+  `motion-cells` (cells of light where things move), `edge-echo` (a glowing
+  trace on edges), `tracked-grid` (pluses and squares that follow the
+  subject). They need movement to show: a video, a built-in scene, or a still
+  with `motion`. Lower `sourceVisibility` to let the treatment carry the image.
+- **Living effects** animate part of a still: `rain`, `fire` (sways the
+  picture's own flame; put the region on a real flame or candle), and
+  `light-flicker`. Each has a `region` in 0-to-1 fractions from the top left.
+  Take a screenshot first and place the region on what you see.
+- **Sound.** `audio.ambience.kind` is a synthesised bed: `rain`, `wind`,
+  `fire`, `room`, `water`. `set_music` attaches an audio file the person
+  already has. Sound never starts by itself: the person presses Start sound.
+  Say so. Effects can read the live sound through `audio(i)`, and the built-in
+  `sound pulse` effect does.
+- **Looks that carry an effect.** `text` rebuilds the picture from characters
+  and `neon` traces its edges in light. Picking another look switches those
+  effects back off.
+- **Performance.** `quality` is `light` (15 frames a second), `balanced` (30)
+  or `full` (60). Choose `light` for a wallpaper that runs all day.
+
+This plugin does not generate pictures, music or video. If the person wants
+generated media, make it with whatever generator they have and pass the file
+in.
 
 ## Writing an effect
 

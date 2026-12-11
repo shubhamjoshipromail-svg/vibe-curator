@@ -11,6 +11,7 @@
  * harness code. Names match the original Vibe Curator harness so effects
  * written for it compile here unchanged.
  */
+import { EXTRA_EFFECTS } from '../effects/extra';
 import type { SceneEffect } from '../scene';
 import builtin from '../effects/builtin.json';
 
@@ -216,4 +217,4 @@ export const BUILTIN_EFFECTS: SceneEffect[] = builtin.effects.map((e) => ({
   params: e.params.map((p) => ({ label: p.label, min: p.min, max: p.max, value: p.value })),
   intensity: 1,
   enabled: false,
-}));
+})).concat(EXTRA_EFFECTS);

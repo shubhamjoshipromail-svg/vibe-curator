@@ -43,6 +43,7 @@ it('recognises a scene file by name or type', () => {
   expect(kindOfFile('', 'koi.vibe.json')).toBe('scene');
   expect(kindOfFile('application/json', 'data.json')).toBe('scene');
   expect(kindOfFile('image/png', 'a.png')).toBe('image');
+  expect(kindOfFile('audio/mpeg', 'song.mp3')).toBe('audio');
 });
 it('reads an effect pasted as JSON or as bare shader code', () => {
   const glsl = 'vec4 effect(vec2 uv, vec4 src){ return src; }';

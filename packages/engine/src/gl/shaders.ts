@@ -33,6 +33,8 @@ uniform float uTime;
 uniform int uToneOn;
 uniform float uToneSlope;
 uniform float uToneGamma;
+uniform int uGradeOn;
+uniform vec4 uGrade; // warmth, vignette, glow, haze
 void main() {
   vec2 p = vUv - 0.5;
   if (uMotion != 0) {
@@ -48,6 +50,15 @@ void main() {
   vec3 rgb = c.rgb * c.a;
   // Mirrors tone.ts. Skipped entirely when neutral so untouched pictures stay bit-exact.
   if (uToneOn == 1) rgb = clamp((pow(clamp(rgb, 0.0, 1.0), vec3(uToneGamma)) - 0.5) * uToneSlope + 0.5, 0.0, 1.0);
+  // The feel controls. See feel.ts.
+  if (uGradeOn == 1) {
+    rgb *= mix(vec3(1.0), uGrade.x > 0.0 ? vec3(1.10, 1.0, 0.86) : vec3(0.88, 0.98, 1.12), abs(uGrade.x));
+    float l = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+    rgb += rgb * uGrade.z * 0.9 * smoothstep(0.45, 1.0, l);
+    rgb = mix(rgb, vec3(l) * 0.82 + 0.10, uGrade.w * 0.5);
+    rgb *= 1.0 - uGrade.y * 0.85 * smoothstep(0.30, 0.95, length(vUv - 0.5) * 1.35);
+    rgb = clamp(rgb, 0.0, 1.0);
+  }
   outColor = vec4(rgb, 1.0);
 }
 `;

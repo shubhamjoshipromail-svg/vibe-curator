@@ -7,6 +7,7 @@ import { basename, dirname, extname, resolve } from 'node:path';
 
 const IMAGE = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif', '.bmp', '.svg'];
 const VIDEO = ['.mp4', '.webm', '.mov', '.m4v'];
+const AUDIO = ['.mp3', '.wav', '.ogg', '.m4a', '.aac', '.flac', '.opus'];
 const EXT_OF = { 'image/png': '.png', 'image/gif': '.gif', 'video/webm': '.webm', 'video/mp4': '.mp4', 'text/html': '.html', 'application/json': '.vibe.json' };
 const FORMATS = ['png', 'gif', 'video', 'html', 'scene'];
 
@@ -22,8 +23,8 @@ const obj = (properties, required = []) => ({ type: 'object', properties, requir
 
 export const TOOLS = [
   { name: 'create_scene',
-    description: 'Start a scene from an image, a video, or a saved .vibe.json scene file on this machine, and show it in the preview tab (opened in the browser if needed). Returns the scene document. Call get_guide first if you have not seen the looks and fields.',
-    inputSchema: obj({ path: { type: 'string', description: 'Absolute path to the file.' }, look: { type: 'string', description: 'Optional starting look id from get_guide, e.g. "bayer-1bit" or "dusk".' } }, ['path']) },
+    description: 'Start a scene and show it in the preview tab (opened in the browser if needed). Give either `path` (an image, a video, or a saved .vibe.json scene file on this machine) or `builtin` (an animated scene that needs no file: living-koi, drifting-cloud or blooming-flower). Returns the scene document. Call get_guide first if you have not seen the looks and fields.',
+    inputSchema: obj({ path: { type: 'string', description: 'Absolute path to the file.' }, builtin: { type: 'string', description: 'A built-in animated scene, instead of a file.' }, look: { type: 'string', description: 'Optional starting look id from get_guide, e.g. "bayer-1bit" or "dusk".' } }) },
   { name: 'get_scene', description: 'Return the current scene document.', inputSchema: obj({}) },
   { name: 'update_scene',
     description: 'Change the scene with a JSON merge patch: send only the fields to change, e.g. {"dither":{"mode":"atkinson","grid":240},"tone":{"brightness":0.3}}. Arrays replace whole. If anything is out of range nothing changes and every problem is listed.',
@@ -34,11 +35,19 @@ export const TOOLS = [
       name: { type: 'string' }, glsl: { type: 'string', description: 'One GLSL function: vec4 effect(vec2 uv, vec4 src)' },
       params: { type: 'array', description: 'Up to 4 sliders, read in the shader as uP0..uP3.', items: obj({ label: { type: 'string' }, min: { type: 'number' }, max: { type: 'number' }, value: { type: 'number' } }, ['label', 'min', 'max', 'value']) },
       intensity: { type: 'number', description: '0 to 1, default 1.' } }, ['name', 'glsl']) },
+  { name: 'set_music',
+    description: 'Attach a music file from this machine to the scene (mp3, wav, ogg, m4a, aac, flac, opus), or leave `path` out to remove the music. Volumes and the synthesised ambience are scene fields: see `audio` in get_guide. Sound plays only after the person presses Start sound in the tab; you cannot start it for them.',
+    inputSchema: obj({ path: { type: 'string', description: 'Absolute path to the audio file. Omit to remove the music.' } }) },
   { name: 'screenshot', description: 'Return a PNG of the scene as it looks right now. Look at it after every change: it is how you know whether the result is what was asked for.', inputSchema: obj({}) },
   { name: 'export_scene',
     description: 'Save the scene to a file. Formats: png (still), gif (loop), video (loop, WebM or MP4 depending on the browser; takes as long as the clip), html (one self-contained page that plays the scene), scene (.vibe.json, reopenable with create_scene and usable in the playground).',
     inputSchema: obj({ format: { type: 'string', enum: FORMATS }, path: { type: 'string', description: 'Where to save. The right ending is added. Defaults to the current folder.' },
       seconds: { type: 'number', description: 'Loop length for gif and video. Defaults to the scene\'s own loop.' }, fps: { type: 'number' }, scale: { type: 'number', description: 'Whole-number enlargement of the pixel grid.' } }, ['format']) },
+  { name: 'save_project',
+    description: 'Save the scene into the person\'s library in the preview tab (kept in that browser on this machine), so it appears under Your projects. Saving again updates it; `copy` saves a separate copy. To get a file on disk use export_scene instead.',
+    inputSchema: obj({ name: { type: 'string' }, copy: { type: 'boolean' } }) },
+  { name: 'list_projects', description: 'List the scenes saved in the person\'s library: id, name, tags, folder.', inputSchema: obj({}) },
+  { name: 'open_project', description: 'Open a saved scene from the library by its id.', inputSchema: obj({ id: { type: 'string' } }, ['id']) },
   { name: 'get_guide', description: 'Return the looks, dither modes, palettes, built-in effects, the allowed range of every scene field, and the contract for writing effects.', inputSchema: obj({}) },
 ];
 
@@ -48,7 +57,9 @@ const sceneReply = (r, note) => (r.ok ? text(`${note}\n${JSON.stringify(r.scene,
 
 export function createMcp(bridge, { cwd = process.cwd() } = {}) {
   const tools = {
-    async create_scene({ path, look }) {
+    async create_scene({ path, builtin, look }) {
+      if (builtin) return sceneReply(await bridge.send('open_builtin', { ref: String(builtin), look }), `Scene created. Preview: ${bridge.url}\nTake a screenshot to see it.`);
+      if (!path) return failure('Give either `path` (an image, video or .vibe.json file) or `builtin` (living-koi, drifting-cloud or blooming-flower).');
       const kind = kindOfPath(String(path));
       if (!kind) return failure('That file type is not supported. Use an image, a video or a .vibe.json scene file.');
       const file = resolve(cwd, String(path));
@@ -65,6 +76,20 @@ export function createMcp(bridge, { cwd = process.cwd() } = {}) {
     async get_scene() { return sceneReply(await bridge.send('get_scene'), 'Current scene:'); },
     async update_scene({ patch }) { return sceneReply(await bridge.send('patch', { patch }), 'Scene updated.'); },
     async add_effect(effect) { return sceneReply(await bridge.send('add_effect', { effect }), `Effect "${effect.name}" added.`); },
+    async set_music({ path }) {
+      if (!path) { await bridge.send('set_music', {}); return text('Music removed.'); }
+      if (!AUDIO.includes(extname(String(path)).toLowerCase())) return failure(`That is not an audio file this can use. Use one of: ${AUDIO.join(', ')}.`);
+      const file = resolve(cwd, String(path));
+      if (!existsSync(file)) return failure(`No file at ${file}`);
+      const r = await bridge.send('set_music', { fileUrl: bridge.offerFile(file), name: basename(file) });
+      return text(`Music set to ${r.music}. It plays once the person presses Start sound in the tab.`);
+    },
+    async save_project({ name, copy }) {
+      const r = await bridge.send('save_project', { name, copy: Boolean(copy) });
+      return text(`Saved "${r.name}" to the library (id ${r.id}).`);
+    },
+    async list_projects() { return text(JSON.stringify(await bridge.send('list_projects'), null, 2)); },
+    async open_project({ id }) { return sceneReply(await bridge.send('open_project', { id: String(id) }), `Project opened. Preview: ${bridge.url}`); },
     async screenshot() {
       const shot = await bridge.send('screenshot');
       return { content: [{ type: 'image', data: shot.base64, mimeType: shot.mime }] };
@@ -93,7 +118,7 @@ export function createMcp(bridge, { cwd = process.cwd() } = {}) {
         case 'initialize':
           return reply({ protocolVersion: msg.params?.protocolVersion ?? '2024-11-05', capabilities: { tools: {} },
             serverInfo: { name: 'vibe-curator', version: '2.0.0' },
-            instructions: 'Turns a picture or clip into a living, dithered scene shown in a local browser tab. Typical loop: get_guide, create_scene, screenshot, then update_scene or add_effect and screenshot again until it matches what was asked, then export_scene.' });
+            instructions: 'Turns a picture or clip into a living, dithered scene shown in a local browser tab. Typical loop: get_guide, create_scene, screenshot, then update_scene or add_effect and screenshot again until it matches what was asked, then export_scene or save_project. A scene can also carry treatments, living effects, feel controls and sound: all are fields changed with update_scene.' });
         case 'ping': return reply({});
         case 'tools/list': return reply({ tools: TOOLS });
         case 'tools/call': {

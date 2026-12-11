@@ -20,8 +20,8 @@ the README; leave it alone unless the task is about it.
 
 | Path | What it is | Check it |
 |---|---|---|
-| `packages/engine` | Renderer: scene document, palettes, dithering (CPU reference and GPU), effect harness, exports, player | `npm test && npm run typecheck` |
-| `packages/playground` | The page. Imports the engine's source directly | `npm test && npm run build`; `npm run dev` serves it on port 5180 |
+| `packages/engine` | Renderer: scene document, palettes, dithering (CPU reference and GPU), effect harness, the stage (treatments, living effects, built-in scenes), sound, runtime, exports, player | `npm test && npm run typecheck` |
+| `packages/playground` | The studio page: library and gallery, editor, full-screen player. Imports the engine's source directly | `npm test && npm run build`; `npm run dev` serves it on port 5180 |
 | `packages/plugin` | Agent plugin: `src/bridge.mjs` (local server), `src/mcp.mjs` (tools), `web/` (built page, committed) | `npm test` |
 | `chrome-extension` | Manifest V3 New Tab extension | `npm run verify` |
 
@@ -30,9 +30,17 @@ once; the plugin needs nothing.
 
 ## How a picture gets made
 
-source (image or video, cropped to fit, laid on black, tone applied, moved)
-→ effects, in order → dither into a small grid of `dither.grid` pixels across
-→ enlarged to the canvas with hard edges.
+source (image, video or a built-in animated scene) → the stage, only when the
+scene has treatments, living effects or a built-in source → cropped to fit,
+tone and feel applied, moved → effects, in order → dither into a small grid of
+`dither.grid` pixels across → enlarged to the canvas with hard edges.
+
+`createRuntime` in `runtime.ts` wires this together: the renderer (WebGL), the
+stage (`stage.ts`, a 2D canvas that the renderer reads like video) and the
+sound engine (`audio.ts`). The page, the exported HTML and the extension all
+play through the runtime, so use `runtime.render`, not `renderer.render`.
+The pure maths behind each lives beside it and is what the unit tests cover:
+`stage-math.ts`, `audio-math.ts`, `feel.ts`.
 
 Everything about a scene is one JSON document (`packages/engine/src/scene.ts`).
 `validateScene` is strict and reports every problem at once, naming the field.
@@ -48,7 +56,27 @@ Two things must stay in step:
   passing. Unit tests cannot run WebGL, so this page is the only check.
 - **Tone.** `tone.ts` and the source shader apply the same curve.
 
+- **Feel.** `feel.ts` gives the grade the source shader applies.
+
+The stage draws treatment marks on one layer and glows that layer once. Do not
+put a canvas shadow on each mark: thousands of shadow blurs a frame made
+Chrome drop its graphics process, which blanks every canvas on the page and
+blocks WebGL for the site for minutes. If the page ever says the browser does
+not support WebGL2 after you changed drawing code, suspect this first.
+
 ## Common changes
+
+**Add a treatment or a living effect.** Add the kind to `TREATMENT_KINDS` or
+`LIVING_KINDS` in `scene.ts`, the signal to `treatmentSignal` in
+`stage-math.ts` (with a test) or the drawing to `drawLiving` in `stage.ts`,
+and a label in the playground's `main.ts`. Check it in the browser.
+
+**Add a gallery scene.** One `make(...)` entry in
+`packages/playground/src/gallery.ts`. A test checks every entry validates.
+
+**Add an ambience.** Add the kind to `AMBIENCE_KINDS` in `audio-math.ts` and
+`scene.ts`, and its recipe to `audio.ts`. Ambience is synthesised; do not add
+audio files.
 
 **Add a palette.** Add it to `PRESET_PALETTES` in `palette.ts` and to
 `PRESET_PALETTE_NAMES` in `scene.ts`. A test fails if the two differ.
@@ -104,7 +132,9 @@ The extension has two separate ways to receive a scene. Do not merge them.
    drops a `.vibe.json` on the New Tab page. `checkSceneFile` validates it
    (raster pictures and plain video only, never SVG; size cap; the engine's
    own `validateScene`), it is stored in the extension's IndexedDB on that
-   device, and the engine's player draws it. Nothing is sent anywhere.
+   device, and the engine's player draws it. Nothing is sent anywhere. Built-in
+   animated scenes carry no picture and are accepted too. Music in the file is
+   dropped and the player is started with `sound: false`: a new tab is silent.
 
 The extension bundles the engine at build time by importing
 `../../packages/engine/src/...`. Engine changes reach extension users only
@@ -129,6 +159,13 @@ because scene files carry their picture inline. It must never allow remote
 scripts; `tests/manifest.test.ts` checks that.
 
 ## Known limits
+
+- Sound cannot start by itself; browsers require a press. Exported GIFs and
+  videos are silent.
+- The library lives in the browser's IndexedDB for the page's address. The
+  hosted page, a local server and the plugin's tab each have their own.
+- The cloud built-in scene uses a canvas blur and costs about 60 ms a frame at
+  full size on an M-series Mac. It is fine at the Balanced rate.
 
 - Floyd–Steinberg and Atkinson run on the CPU. On moving sources they get slow
   above about 480 pixels across.

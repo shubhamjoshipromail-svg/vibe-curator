@@ -74,3 +74,17 @@ test('serves a local file once, by an id only the server knows', async () => {
   assert.equal((await fetch(base + url, { headers: hdr(bridge) })).status, 404);
   await bridge.close();
 });
+
+test('hands over a music file as audio, so the page and scene files can play it', async () => {
+  const { bridge, base } = await start();
+  const dir = mkdtempSync(join(tmpdir(), 'vibe-a-'));
+  try {
+    for (const [name, type] of [['a.mp3', 'audio/mpeg'], ['a.wav', 'audio/wav'], ['a.m4a', 'audio/mp4'], ['a.ogg', 'audio/ogg']]) {
+      const file = join(dir, name);
+      writeFileSync(file, 'x');
+      const res = await fetch(base + bridge.offerFile(file), { headers: hdr(bridge) });
+      await res.text();
+      assert.equal(res.headers.get('content-type'), type);
+    }
+  } finally { await bridge.close(); }
+});

@@ -4,10 +4,13 @@
 
 ![A photo of two fish turned into an animated 8-colour dithered loop](docs/media/hero.gif)
 
-Drop in an image or a video. Pick a look: 1-bit Bayer, blue noise, newsprint
-dots, Atkinson, a handheld-console palette, or colours pulled from the picture
-itself. Add movement. Then save it as a PNG, a GIF loop, a video, or one HTML
-file that plays by itself.
+Drop in an image or a video, or start from a built-in animated scene. Pick a
+look: 1-bit Bayer, blue noise, newsprint dots, Atkinson, a handheld-console
+palette, neon edges, a mosaic of text, or colours pulled from the picture
+itself. Bring it to life with rain, a swaying flame, cells of light that follow
+movement, ambience and your own music. Keep it in your library, play it full
+screen, or save it as a PNG, a GIF loop, a video, or one HTML file that plays
+by itself.
 
 Want a look that does not exist yet? Ask your own coding agent (Claude Code,
 Codex, Cursor, or a local model). It writes the shader, looks at the result,
@@ -18,7 +21,8 @@ key and has no account, no server and no upload.
 
 ### 1. In the browser, no install
 
-Open the playground, drop a file, pick a look, save.
+Open the studio. The gallery has finished scenes to open and remix; your own
+projects are kept in your browser, with folders, tags and search.
 
 - Hosted: `https://shubhamjoshipromail-svg.github.io/vibe-curator/` (once GitHub Pages is switched on for this repository)
 - From a clone, no build needed:
@@ -29,8 +33,9 @@ node packages/plugin/bin/vibe-curator.mjs --open
 
 ### 2. With your agent
 
-Your agent gets seven tools: create a scene from a file, change it, add an
-effect it wrote, take a screenshot to check its own work, and export. A browser
+Your agent gets eleven tools: create a scene from a file or a built-in, change
+anything about it, add an effect it wrote, attach music, take a screenshot to
+check its own work, save to your library, and export. A browser
 tab on your machine does the rendering.
 
 **Claude Code**
@@ -74,9 +79,19 @@ source version 0.2.0; until that version is on the store,
 | **Dithering** | Bayer 2×2, 4×4, 8×8, blue noise, halftone dots, Floyd–Steinberg, Atkinson. All of them keep the picture's brightness: a region that reflects 30% light gets 30% lit pixels. |
 | **Colour** | Six preset palettes, your own list of 2 to 16 colours, or colours picked from the picture. Colours are matched the way eyes judge them (OKLab). |
 | **Tone** | Brightness and contrast before the dither, for dark pictures. |
-| **Movement** | Gentle drift or flow for stills, shimmering grain, and video as a source. |
-| **Effects** | Seven built in, and any number written by an agent as one small GLSL function. Effects are checked before they run. |
-| **Export** | PNG, looping GIF, video, a single self-playing HTML file, and a reopenable scene file. |
+| **Movement** | Gentle drift or flow for stills, shimmering grain, video as a source, and three built-in animated scenes: koi, clouds, a blooming flower. |
+| **Feel** | Six controls named for a feeling instead of a number: Mood, Motion, Depth, Glow, Atmosphere, Intensity. |
+| **Treatments** | Motion cells, edge echo and tracked grid redraw the picture from its own movement and edges. |
+| **Living effects** | Rain, flame sway and light flicker on the part of a still you draw a box around. |
+| **Sound** | Synthesised rain, wind, fire, room and water, plus a music file of your own, with separate volumes. Effects can react to it. Sound only starts when you press the button. |
+| **Effects** | Ten built in, and any number written by an agent as one small GLSL function. Effects are checked before they run. |
+| **Library and player** | Projects saved in your browser with shelves, folders, tags and search; a gallery of scenes to remix; a full-screen player whose controls fade away. |
+| **Export** | PNG, looping GIF, video, a single self-playing HTML file, and a reopenable scene file that carries its music. |
+| **Performance** | Light, Balanced or Full, so a wallpaper can idle at 15 frames a second. |
+
+What it does not do: generate pictures, music or video from a prompt. The
+original studio did that with paid services. Here your agent, or any generator
+you already use, makes the file and Vibe Curator takes it from there.
 
 ![The same photo in 1-bit Atkinson](docs/media/atkinson.png)
 

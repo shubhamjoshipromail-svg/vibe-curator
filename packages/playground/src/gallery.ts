@@ -1,0 +1,78 @@
+/**
+ * The gallery: finished scenes to open and remix, in the spirit of the
+ * original studio's Market. Each one is a document, not a flattened video:
+ * opening it gives you every control, and it becomes yours only when you save.
+ *
+ * They are built from the three built-in animated sources and the bundled
+ * sample photo, so the gallery works offline with nothing to download.
+ */
+import { BUILTIN_EFFECTS, DEFAULT_FEEL, defaultScene, type Scene, type SceneEffect, type Treatment } from '@vibe-curator/engine';
+import { LOOKS } from './looks';
+
+export interface GalleryItem {
+  id: string;
+  name: string;
+  description: string;
+  /** 'procedural' scenes paint themselves; 'sample' uses the bundled photo. */
+  source: 'procedural' | 'sample';
+  scene: Scene;
+}
+
+const lookOf = (id: string, scene: Scene) => LOOKS.find((l) => l.id === id)!.apply(scene);
+const builtin = (name: string, intensity = 1): SceneEffect => ({ ...structuredClone(BUILTIN_EFFECTS.find((e) => e.name === name)!), enabled: true, intensity });
+const treatment = (kind: Treatment['kind'], color: string, over: Partial<Treatment> = {}): Treatment =>
+  ({ kind, enabled: true, cellSize: 12, trail: 0.8, glow: 0.75, density: 0.72, response: 1.1, color, sourceVisibility: 0.82, ...over });
+const sound = (kind: NonNullable<Scene['audio']>['ambience']['kind']): Scene['audio'] => ({ ambience: { kind, gain: 0.4 }, music: { gain: 0.65 }, master: { gain: 0.8 } });
+
+function make(id: string, name: string, description: string, source: Scene['source'], look: string, edit: (s: Scene) => void): GalleryItem {
+  const scene = lookOf(look, defaultScene(source));
+  edit(scene);
+  return { id, name, description, source: source.kind === 'procedural' ? 'procedural' : 'sample', scene };
+}
+
+const koi: Scene['source'] = { kind: 'procedural', ref: 'living-koi' };
+const cloud: Scene['source'] = { kind: 'procedural', ref: 'drifting-cloud' };
+const flower: Scene['source'] = { kind: 'procedural', ref: 'blooming-flower' };
+const photo: Scene['source'] = { kind: 'image', ref: 'sample.jpg' };
+const EMBERS = BUILTIN_EFFECTS.find((e) => /ember/.test(e.name))?.name;
+const CAUSTICS = BUILTIN_EFFECTS.find((e) => /caustic/.test(e.name))?.name;
+
+export const GALLERY: GalleryItem[] = [
+  make('koi-dusk', 'Koi pond at dusk', 'Two koi circling in eight dusk colours, with water sound.', koi, 'dusk', (s) => {
+    s.audio = sound('water');
+    s.feel = { ...DEFAULT_FEEL, glow: 0.5 };
+    if (CAUSTICS) s.effects.push(builtin(CAUSTICS, 0.5));
+  }),
+  make('cloud-terminal', 'Cloud terminal', 'Drifting clouds rebuilt from green characters, with wind.', cloud, 'text', (s) => { s.audio = sound('wind'); }),
+  make('bloom-press', 'Bloom press', 'A flower opening in newsprint dots on paper.', flower, 'newsprint', (s) => {
+    s.dither.animate = 0.15;
+    s.audio = sound('room');
+  }),
+  make('signal-koi', 'Signal koi', 'Koi traced in neon, leaving cells of light where they move.', koi, 'neon', (s) => {
+    s.treatments = [treatment('motion-cells', '#19e3ff', { trail: 1.4, cellSize: 14 })];
+    s.effects.push({ ...builtin('sound pulse', 0.8) });
+    s.audio = sound('water');
+  }),
+  make('tracked-garden', 'Tracked garden', 'A field of pluses and squares that follows the flower.', flower, 'auto', (s) => {
+    s.treatments = [treatment('tracked-grid', '#ffd36b', { cellSize: 10, density: 0.85, sourceVisibility: 0.35 })];
+    s.dither.grid = 560;
+  }),
+  make('echo-sky', 'Echo sky', 'Cloud edges echoed in moss green, like an old handheld.', cloud, 'moss', (s) => {
+    s.treatments = [treatment('edge-echo', '#c8ffb0', { trail: 1.8, response: 1.6, sourceVisibility: 0.6 })];
+    s.dither.grid = 320;
+    s.audio = sound('wind');
+  }),
+  make('night-fish', 'Night fish in the rain', 'The sample photo in 1-bit Atkinson, with rain falling across it.', photo, 'atkinson', (s) => {
+    s.tone = { brightness: 0.6, contrast: 0.2 };
+    s.living = [{ kind: 'rain', enabled: true, region: { x: 0, y: 0, width: 1, height: 1 }, intensity: 0.7, speed: 1.2, color: '#ffffff' }];
+    s.audio = sound('rain');
+  }),
+  make('ember-fish', 'Ember fish', 'The sample photo in four ember colours, flowing, by a fire.', photo, 'cinematic', (s) => {
+    s.palette = { kind: 'preset', name: 'ember4' };
+    s.dither = { ...s.dither, mode: 'bayer8', grid: 360, strength: 1 };
+    s.tone = { brightness: 0.3, contrast: 0.1 };
+    s.motion = { kind: 'flow', amount: 0.03, speed: 1.2 };
+    if (EMBERS) s.effects.push(builtin(EMBERS, 0.7));
+    s.audio = sound('fire');
+  }),
+];

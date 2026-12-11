@@ -30,15 +30,78 @@ export type ScenePalette =
   | { kind: 'custom'; colors: string[] }
   | { kind: 'auto'; count: number };
 
+export type TreatmentKind = 'motion-cells' | 'edge-echo' | 'tracked-grid';
+export const TREATMENT_KINDS: TreatmentKind[] = ['motion-cells', 'edge-echo', 'tracked-grid'];
+
+/** A treatment redraws the picture from its own movement, edges and light. */
+export interface Treatment {
+  kind: TreatmentKind;
+  enabled: boolean;
+  /** Size of each drawn cell, 4..48, in pixels of a 960-wide picture. */
+  cellSize: number;
+  /** Seconds a detected movement takes to fade, 0.05..4. */
+  trail: number;
+  glow: number;
+  /** Share of cells that are drawn, 0..1. */
+  density: number;
+  /** Sensitivity to movement and edges, 0..3. */
+  response: number;
+  color: string;
+  /** How much of the untouched picture stays underneath, 0..1. */
+  sourceVisibility: number;
+}
+
+export type LivingKind = 'rain' | 'fire' | 'light-flicker';
+export const LIVING_KINDS: LivingKind[] = ['rain', 'fire', 'light-flicker'];
+
+/** Movement tied to one part of a still: rain in the sky, sway in a flame, flicker around a lamp. */
+export interface LivingEffect {
+  kind: LivingKind;
+  enabled: boolean;
+  /** Where it applies, as fractions of the picture. */
+  region: { x: number; y: number; width: number; height: number };
+  /** Optional outline inside the region, 3 to 64 points, as fractions of the picture. */
+  mask?: { x: number; y: number }[];
+  intensity: number;
+  speed: number;
+  color?: string;
+}
+
+/** The six controls named for a feeling, each 0..1. */
+export interface Feel { mood: number; motion: number; depth: number; glow: number; atmosphere: number; intensity: number }
+export const FEEL_KEYS = ['mood', 'motion', 'depth', 'glow', 'atmosphere', 'intensity'] as const;
+export const DEFAULT_FEEL: Feel = { mood: 0.5, motion: 0.5, depth: 0.25, glow: 0.3, atmosphere: 0.2, intensity: 0.6 };
+
+export type AmbienceKind = 'none' | 'rain' | 'wind' | 'fire' | 'room' | 'water';
+export interface SceneAudio {
+  ambience: { kind: AmbienceKind; gain: number };
+  music: { gain: number };
+  master: { gain: number };
+}
+export const DEFAULT_AUDIO: SceneAudio = { ambience: { kind: 'none', gain: 0.4 }, music: { gain: 0.65 }, master: { gain: 0.8 } };
+
+export const PROCEDURAL_SOURCES = ['living-koi', 'drifting-cloud', 'blooming-flower'] as const;
+export const QUALITY_TIERS = ['light', 'balanced', 'full'] as const;
+
 export interface Scene {
   version: 1;
-  source: { kind: 'image' | 'video'; ref: string };
+  /** A picture or clip, or a built-in animated scene (`procedural`, ref one of PROCEDURAL_SOURCES). */
+  source: { kind: 'image' | 'video' | 'procedural'; ref: string };
   motion: { kind: 'none' | 'drift' | 'flow'; amount: number; speed: number };
   effects: SceneEffect[];
   dither: { mode: DitherMode; grid: number; strength: number; animate: number; cell: number; angle: number };
   palette: ScenePalette;
   /** Brightness and contrast before dithering, each -1..1. Left out means neutral. */
   tone?: { brightness: number; contrast: number };
+  /** Redraw the picture from its own movement and edges. At most 4. */
+  treatments?: Treatment[];
+  /** Movement tied to parts of a still. At most 8. */
+  living?: LivingEffect[];
+  feel?: Feel;
+  /** Sound levels and the ambience bed. A music track, if any, travels in the scene file. */
+  audio?: SceneAudio;
+  /** How hard to work: light 15, balanced 30, full 60 frames a second. Left out means balanced. */
+  quality?: 'light' | 'balanced' | 'full';
 }
 
 export type ValidateResult = { ok: true; scene: Scene } | { ok: false; errors: string[] };
@@ -83,7 +146,8 @@ export function validateScene(input: unknown): ValidateResult {
   const source = input.source;
   if (!isObj(source)) errors.push('source must be an object');
   else {
-    oneOf(source.kind, 'source.kind', ['image', 'video']);
+    oneOf(source.kind, 'source.kind', ['image', 'video', 'procedural']);
+    if (source.kind === 'procedural') oneOf(source.ref, 'source.ref', PROCEDURAL_SOURCES);
     if (typeof source.ref !== 'string') errors.push(`source.ref must be text (got ${show(source.ref)})`);
   }
 
@@ -98,7 +162,7 @@ export function validateScene(input: unknown): ValidateResult {
   const effects = input.effects;
   if (!Array.isArray(effects)) errors.push('effects must be a list');
   else {
-    if (effects.length > 8) errors.push(`effects can hold at most 8 entries (got ${effects.length})`);
+    if (effects.length > 16) errors.push(`effects can hold at most 16 entries (got ${effects.length})`);
     effects.forEach((e: unknown, i: number) => {
       const p = `effects[${i}]`;
       if (!isObj(e)) { errors.push(`${p} must be an object`); return; }
@@ -156,6 +220,68 @@ export function validateScene(input: unknown): ValidateResult {
   } else {
     errors.push(`palette.kind must be one of preset, custom, auto (got ${show(palette.kind)})`);
   }
+
+  const hex = (v: unknown, path: string) => {
+    if (typeof v !== 'string' || !HEX_COLOR.test(v)) errors.push(`${path} must be a colour like "#a1b2c3" (got ${show(v)})`);
+  };
+  const flag = (v: unknown, path: string) => {
+    if (typeof v !== 'boolean') errors.push(`${path} must be true or false (got ${show(v)})`);
+  };
+  const list = (v: unknown, path: string, max: number, each: (item: Obj, p: string) => void) => {
+    if (v === undefined) return;
+    if (!Array.isArray(v)) { errors.push(`${path} must be a list`); return; }
+    if (v.length > max) errors.push(`${path} can hold at most ${max} entries (got ${v.length})`);
+    v.forEach((item, i) => (isObj(item) ? each(item, `${path}[${i}]`) : errors.push(`${path}[${i}] must be an object`)));
+  };
+
+  list(input.treatments, 'treatments', 4, (t, p) => {
+    oneOf(t.kind, `${p}.kind`, TREATMENT_KINDS);
+    flag(t.enabled, `${p}.enabled`);
+    num(t.cellSize, `${p}.cellSize`, 4, 48);
+    num(t.trail, `${p}.trail`, 0.05, 4);
+    num(t.glow, `${p}.glow`, 0, 1);
+    num(t.density, `${p}.density`, 0, 1);
+    num(t.response, `${p}.response`, 0, 3);
+    hex(t.color, `${p}.color`);
+    num(t.sourceVisibility, `${p}.sourceVisibility`, 0, 1);
+  });
+
+  list(input.living, 'living', 8, (l, p) => {
+    oneOf(l.kind, `${p}.kind`, LIVING_KINDS);
+    flag(l.enabled, `${p}.enabled`);
+    num(l.intensity, `${p}.intensity`, 0, 1);
+    num(l.speed, `${p}.speed`, 0, 4);
+    if (l.color !== undefined) hex(l.color, `${p}.color`);
+    if (!isObj(l.region)) errors.push(`${p}.region must be an object with x, y, width and height`);
+    else for (const k of ['x', 'y', 'width', 'height']) num(l.region[k], `${p}.region.${k}`, 0, 1);
+    if (l.mask !== undefined) {
+      if (!Array.isArray(l.mask) || l.mask.length < 3 || l.mask.length > 64) errors.push(`${p}.mask must be a list of 3 to 64 points`);
+      else l.mask.forEach((pt, j) => {
+        if (!isObj(pt)) errors.push(`${p}.mask[${j}] must be an object with x and y`);
+        else { num(pt.x, `${p}.mask[${j}].x`, 0, 1); num(pt.y, `${p}.mask[${j}].y`, 0, 1); }
+      });
+    }
+  });
+
+  if (input.feel !== undefined) {
+    const feel = input.feel;
+    if (!isObj(feel)) errors.push('feel must be an object');
+    else for (const k of FEEL_KEYS) num(feel[k], `feel.${k}`, 0, 1);
+  }
+
+  if (input.audio !== undefined) {
+    const audio = input.audio;
+    if (!isObj(audio) || !isObj(audio.ambience) || !isObj(audio.music) || !isObj(audio.master)) {
+      errors.push('audio must be an object with ambience, music and master');
+    } else {
+      oneOf(audio.ambience.kind, 'audio.ambience.kind', ['none', 'rain', 'wind', 'fire', 'room', 'water']);
+      num(audio.ambience.gain, 'audio.ambience.gain', 0, 1);
+      num(audio.music.gain, 'audio.music.gain', 0, 1);
+      num(audio.master.gain, 'audio.master.gain', 0, 1);
+    }
+  }
+
+  if (input.quality !== undefined) oneOf(input.quality, 'quality', QUALITY_TIERS);
 
   if (input.tone !== undefined) {
     const tone = input.tone;

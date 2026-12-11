@@ -19,7 +19,7 @@ test('answers the MCP handshake and lists its tools', async () => {
   assert.equal(init.result.serverInfo.name, 'vibe-curator');
   assert.equal(await mcp.handle({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
   const list = await mcp.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-  assert.deepEqual(list.result.tools.map((t) => t.name), ['create_scene', 'get_scene', 'update_scene', 'add_effect', 'screenshot', 'export_scene', 'get_guide']);
+  assert.deepEqual(list.result.tools.map((t) => t.name), ['create_scene', 'get_scene', 'update_scene', 'add_effect', 'set_music', 'screenshot', 'export_scene', 'save_project', 'list_projects', 'open_project', 'get_guide']);
   for (const t of list.result.tools) assert.equal(t.inputSchema.type, 'object');
   const unknown = await mcp.handle({ jsonrpc: '2.0', id: 3, method: 'nope' });
   assert.equal(unknown.error.code, -32601);
@@ -81,4 +81,39 @@ test('a page failure reaches the agent as a readable error', async () => {
   const res = await call(createMcp(f.bridge), 'get_scene');
   assert.equal(res.result.isError, true);
   assert.match(res.result.content[0].text, /did not connect/);
+});
+
+test('create_scene can start from a built-in animated scene with no file', async () => {
+  const f = fake();
+  const res = await call(createMcp(f.bridge), 'create_scene', { builtin: 'living-koi', look: 'dusk' });
+  assert.equal(res.result.isError, undefined);
+  assert.deepEqual(f.sent[0], { type: 'open_builtin', ref: 'living-koi', look: 'dusk' });
+  const neither = await call(createMcp(fake().bridge), 'create_scene', {});
+  assert.equal(neither.result.isError, true);
+  assert.match(neither.result.content[0].text, /path.*or.*builtin/);
+});
+
+test('set_music hands an audio file to the page, refuses other files, and can remove the music', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vibe-a-'));
+  const song = join(dir, 'rain.mp3');
+  writeFileSync(song, 'x');
+  const f = fake({ set_music: { music: 'rain.mp3' } });
+  const mcp = createMcp(f.bridge);
+  const res = await call(mcp, 'set_music', { path: song });
+  assert.deepEqual(f.sent[0], { type: 'set_music', fileUrl: '/agent/file/id-of-rain.mp3', name: 'rain.mp3' });
+  assert.match(res.result.content[0].text, /rain\.mp3/);
+  const bad = await call(mcp, 'set_music', { path: join(dir, 'notes.txt') });
+  assert.equal(bad.result.isError, true);
+  await call(mcp, 'set_music', {});
+  assert.deepEqual(f.sent[1], { type: 'set_music' });
+});
+
+test('projects can be saved, listed and reopened in the person\'s own library', async () => {
+  const f = fake({ save_project: { id: 'p1', name: 'Koi' }, list_projects: [{ id: 'p1', name: 'Koi', tags: ['koi'] }] });
+  const mcp = createMcp(f.bridge);
+  assert.match((await call(mcp, 'save_project', { name: 'Koi' })).result.content[0].text, /Koi.*p1/);
+  assert.match((await call(mcp, 'list_projects')).result.content[0].text, /"id": "p1"/);
+  await call(mcp, 'open_project', { id: 'p1' });
+  assert.deepEqual(f.sent.map((s) => s.type), ['save_project', 'list_projects', 'open_project']);
+  assert.deepEqual(f.sent[0], { type: 'save_project', name: 'Koi', copy: false });
 });

@@ -1,13 +1,14 @@
 import type { SceneEffect } from '@vibe-curator/engine';
 
-export type SourceKind = 'image' | 'video' | 'scene' | 'unsupported';
+export type SourceKind = 'image' | 'video' | 'audio' | 'scene' | 'unsupported';
 
-export const UNSUPPORTED_MESSAGE = 'That file type is not supported. Use an image, a video, or a .vibe.json scene file.';
+export const UNSUPPORTED_MESSAGE = 'That file type is not supported. Use an image, a video, a music file, or a .vibe.json scene file.';
 
 /** What a dropped file is, by its type and, for scene files, its name. */
 export function kindOfFile(type: string, name = ''): SourceKind {
   if (type.startsWith('image/')) return 'image';
   if (type.startsWith('video/')) return 'video';
+  if (type.startsWith('audio/')) return 'audio';
   if (type === 'application/json' || name.toLowerCase().endsWith('.json')) return 'scene';
   return 'unsupported';
 }

@@ -14,6 +14,25 @@ describe('scene files on the new tab', () => {
     expect(checkSceneFile(good('data:video/webm;base64,GkXfo0AgQoaBAUL3', 'video')).ok).toBe(true);
   });
 
+  it('accepts a built-in animated scene, which carries no picture', () => {
+    const scene = defaultScene({ kind: 'procedural', ref: 'living-koi' });
+    const result = checkSceneFile(JSON.stringify({ version: 1, scene, source: { kind: 'procedural' }, meta: { name: 'Koi' } }));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.bundle.source).toEqual({ kind: 'procedural' });
+    // The scene and its source must agree, or the player would have nothing to draw.
+    expect(checkSceneFile(JSON.stringify({ version: 1, scene: defaultScene({ kind: 'image', ref: 'a.png' }), source: { kind: 'procedural' } })).ok).toBe(false);
+    expect(checkSceneFile(JSON.stringify({ version: 1, scene, source: { kind: 'image', dataUrl: PNG } })).ok).toBe(false);
+  });
+
+  it('leaves the music behind: the new tab plays silently and keeps nothing it does not use', () => {
+    const file = JSON.parse(good());
+    file.music = { name: 'rain.mp3', dataUrl: 'data:audio/mpeg;base64,AAAA' };
+    file.meta = { name: 'Rainy koi' };
+    const result = checkSceneFile(JSON.stringify(file));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(Object.keys(result.bundle).sort()).toEqual(['scene', 'source', 'version']);
+  });
+
   it('refuses anything that is not a scene file, in plain words', () => {
     for (const text of ['', 'not json', '[]', '{"version":2}', JSON.stringify({ version: 1, scene: {}, source: { kind: 'image', dataUrl: PNG } })]) {
       const result = checkSceneFile(text);
