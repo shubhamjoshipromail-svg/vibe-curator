@@ -106,43 +106,104 @@ export interface GuardResult {
   errors: string[];
 }
 
+/** Most steps one loop may take. */
+export const MAX_LOOP_STEPS = 64;
+/** Most steps all loops may take when multiplied together, as if every loop were nested. */
+export const MAX_LOOP_BUDGET = 4096;
+
+/** Remove line continuations and comments, so nothing can hide a keyword from the checks below. */
+function stripComments(src: string): string {
+  return src
+    .replace(/\\\r?\n/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/\/\/[^\n]*/g, ' ');
+}
+
+/** Index just past the bracket that closes the one at `open`, or -1. */
+function matchBracket(src: string, open: number, left: string, right: string): number {
+  let depth = 0;
+  for (let i = open; i < src.length; i++) {
+    if (src[i] === left) depth++;
+    else if (src[i] === right && --depth === 0) return i + 1;
+  }
+  return -1;
+}
+
+const CANONICAL_FOR =
+  /^\s*int\s+([A-Za-z_]\w*)\s*=\s*(-?\d+)\s*;\s*\1\s*(<=?)\s*(-?\d+)\s*;\s*(?:\1\s*\+\+|\+\+\s*\1)\s*$/;
+
 /**
  * Static guard, run before the shader reaches a compiler.
  *
  * The compiler catches syntax; it does not catch a shader that compiles and
- * then spins forever. An unbounded loop in a fragment shader hangs the GPU and
- * can take the tab with it, so loop bounds are checked here.
+ * then spins for minutes. That can freeze the GPU and take the tab with it, so
+ * loops are held to one exact, countable form:
+ *
+ *     for (int i = 0; i < N; i++) { ... }
+ *
+ * Anything looser cannot be counted by reading it: a float step, a condition
+ * with a second clause, or a body that resets the counter all pass a "has a
+ * small literal bound" check and still run forever. Loops inside helper
+ * functions multiply with the loops that call them, and this guard does not
+ * trace calls, so the budget assumes the worst: every loop nested in every
+ * other.
  */
 export function guardEffectSource(src: string): GuardResult {
   const errors: string[] = [];
+  const code = stripComments(src);
 
-  if (!/vec4\s+effect\s*\(/.test(src)) {
+  if (!/vec4\s+effect\s*\(/.test(code)) {
     errors.push('Must define `vec4 effect(vec2 uv, vec4 src)`.');
   }
-  if (/\bwhile\s*\(/.test(src) || /\bdo\s*\{/.test(src)) {
-    errors.push('`while` and `do` loops are not allowed: they can hang the GPU. Use a `for` loop with a literal bound.');
+  if (/\bwhile\b/.test(code) || /\bdo\b/.test(code)) {
+    errors.push('`while` and `do` loops are not allowed: they can hang the GPU. Use `for (int i = 0; i < N; i++) { ... }`.');
   }
-  if (/\bvoid\s+main\s*\(/.test(src)) {
+  if (/\bvoid\s+main\s*\(/.test(code)) {
     errors.push('Do not define main(): the harness provides it.');
   }
-  if (/#\s*(version|include|extension)/.test(src)) {
-    errors.push('Preprocessor directives are not allowed.');
+  if (code.includes('#')) {
+    errors.push('Preprocessor directives (any line with #) are not allowed.');
   }
-  if (/\buniform\b/.test(src)) {
+  if (/\buniform\b/.test(code)) {
     errors.push('Do not declare uniforms: use the ones the harness provides.');
   }
 
-  // Every `for` must have a literal upper bound, and a small one. A loop bound
-  // by a uniform is unbounded as far as the compiler is concerned.
-  const MAX_ITERATIONS = 64;
-  const forHeaders = src.match(/for\s*\([^)]*\)/g) ?? [];
-  for (const header of forHeaders) {
-    const bound = header.match(/[<>]=?\s*(\d+)/);
-    if (!bound) {
-      errors.push(`Loop \`${header}\` has no literal bound. Compare against a number, e.g. \`i < 16\`.`);
-    } else if (Number(bound[1]) > MAX_ITERATIONS) {
-      errors.push(`Loop \`${header}\` exceeds the ${MAX_ITERATIONS} iteration cap.`);
+  let budget = 1;
+  const forWord = /\bfor\b/g;
+  for (let m = forWord.exec(code); m; m = forWord.exec(code)) {
+    const open = code.indexOf('(', m.index);
+    const afterHeader = open >= 0 && /^\s*$/.test(code.slice(m.index + 3, open)) ? matchBracket(code, open, '(', ')') : -1;
+    if (afterHeader < 0) { errors.push('A `for` loop has no readable header.'); continue; }
+    const header = code.slice(open + 1, afterHeader - 1);
+    const shown = `for (${header.trim()})`;
+    const parts = CANONICAL_FOR.exec(header);
+    if (!parts) {
+      errors.push(`Loop \`${shown}\` is not in the accepted form. Write it as \`for (int i = 0; i < N; i++) { ... }\` with whole numbers.`);
+      continue;
     }
+    const [, counter, start, op, bound] = parts;
+    const steps = Number(bound) - Number(start) + (op === '<=' ? 1 : 0);
+    if (steps > MAX_LOOP_STEPS) {
+      errors.push(`Loop \`${shown}\` takes ${steps} steps; the cap is ${MAX_LOOP_STEPS}.`);
+    }
+    budget *= Math.max(1, steps);
+
+    const bodyOpen = afterHeader + (/^\s*/.exec(code.slice(afterHeader))?.[0].length ?? 0);
+    const bodyEnd = code[bodyOpen] === '{' ? matchBracket(code, bodyOpen, '{', '}') : -1;
+    if (bodyEnd < 0) {
+      errors.push(`Loop \`${shown}\` needs braces around its body.`);
+      continue;
+    }
+    const body = code.slice(bodyOpen, bodyEnd);
+    const changesCounter = new RegExp(
+      `(?:\\+\\+|--)\\s*${counter}\\b|\\b${counter}\\s*(?:\\+\\+|--|<<=|>>=|[-+*/%&|^]?=(?!=))`,
+    );
+    if (changesCounter.test(body)) {
+      errors.push(`Loop \`${shown}\` changes its counter \`${counter}\` inside the body, so its length cannot be counted.`);
+    }
+  }
+  if (budget > MAX_LOOP_BUDGET) {
+    errors.push(`The loops multiply to ${budget} steps; the budget is ${MAX_LOOP_BUDGET}. Loops in helper functions count as nested.`);
   }
 
   return { ok: errors.length === 0, errors };

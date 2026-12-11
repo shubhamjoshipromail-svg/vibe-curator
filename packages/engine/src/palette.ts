@@ -20,15 +20,16 @@ function distance2(a: RGB, b: RGB): number {
   return (la[0] - lb[0]) ** 2 + (la[1] - lb[1]) ** 2 + (la[2] - lb[2]) ** 2;
 }
 
-/** Median cut over a bounded sample of the opaque pixels. */
+/** Median cut over a bounded sample of the pixels. */
 export function extractPalette(src: Raster, count: number): RGB[] {
   const total = src.width * src.height;
   const stride = Math.max(1, Math.ceil(total / MAX_SAMPLES));
   const pixels: RGB[] = [];
   for (let i = 0; i < total; i += stride) {
     const o = i * 4;
-    if (src.data[o + 3] === 0) continue;
-    pixels.push([src.data[o], src.data[o + 1], src.data[o + 2]]);
+    // Composite on black, as the renderer does, so the palette describes what is shown.
+    const a = src.data[o + 3] / 255;
+    pixels.push([Math.round(src.data[o] * a), Math.round(src.data[o + 1] * a), Math.round(src.data[o + 2] * a)]);
   }
 
   const range = (box: RGB[]) => {

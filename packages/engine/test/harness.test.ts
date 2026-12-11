@@ -30,3 +30,47 @@ it('states the contract signature and drops the ES 1.00 section', () => {
   expect(EFFECT_CONTRACT).not.toContain('GLSL ES 1.00');
   expect(EFFECT_CONTRACT).toContain('audio() currently returns 0');
 });
+
+const wrap = (body: string) => `vec4 effect(vec2 uv, vec4 src){ ${body} return src; }`;
+
+it('refuses every known way around the loop cap', () => {
+  const bypasses = [
+    'for(float t=0.0;t<1.0;t+=0.0000001){}',
+    'for(int i=0;i<64;i--){}',
+    'for(int i=0;i<64;){}',
+    'for(int i=0;i<64;i++){ i=0; }',
+    'for(int i=0;i<64;i++){ i -= 1; }',
+    'for(int i=0;i<64;i++) i--;',
+    'for(int i=0;i<64e9;i++){}',
+    'for(int i=0;i<1<<30;i++){}',
+    'for(int i=0;i<64*100000;i++){}',
+    'for(int i=0;i<n||i>=0;i++){}',
+    'for(int i=-1000;i<64;i++){}',
+    'while/**/(true){}',
+    'for/**/(;;){}',
+    'int i=0; do i++; while/**/(true);',
+    'whi\\\nle(true){}',
+  ];
+  for (const b of bypasses) expect(guardEffectSource(wrap(b)).ok, b).toBe(false);
+});
+it('refuses every preprocessor directive, not only version and include', () => {
+  expect(guardEffectSource('#define LOOP while\n' + wrap('LOOP (true){}')).ok).toBe(false);
+  expect(guardEffectSource(wrap('') + '\n  # pragma optimize(off)').ok).toBe(false);
+});
+it('caps the combined loop budget, since loops in helpers multiply too', () => {
+  const four = 'for(int a=0;a<64;a++){for(int b=0;b<64;b++){for(int c=0;c<64;c++){for(int d=0;d<64;d++){}}}}';
+  expect(guardEffectSource(wrap(four)).ok).toBe(false);
+  expect(guardEffectSource(wrap('for(int a=0;a<64;a++){for(int b=0;b<64;b++){}}')).ok).toBe(true);
+  expect(guardEffectSource(wrap('for(int a=0;a<64;a++){for(int b=0;b<64;b++){}} for(int c=0;c<2;c++){}')).ok).toBe(false);
+});
+it('needs braces on loop bodies, so a change to the counter cannot hide', () => {
+  expect(guardEffectSource(wrap('for(int i=0;i<64;i++) if(true){ float x=1.; i=0; }')).ok).toBe(false);
+});
+it('accepts ordinary loops, including negative starts, <= and comments that mention while', () => {
+  expect(guardEffectSource(wrap('for (int j = -1; j <= 1; j++) { for (int i = -1; i <= 1; ++i) {} }')).ok).toBe(true);
+  expect(guardEffectSource(wrap('// do { } while (x) would be nice\n/* while (true) */')).ok).toBe(true);
+  expect(guardEffectSource(wrap('for(int i=0;i<8;i++){ float k = float(i) * 2.0; if (i == 3) { k += 1.0; } }')).ok).toBe(true);
+});
+it('tells an agent the exact loop form the guard accepts', () => {
+  expect(EFFECT_CONTRACT).toContain('for (int i = 0; i < N; i++)');
+});

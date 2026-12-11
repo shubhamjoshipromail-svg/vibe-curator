@@ -134,6 +134,61 @@ export async function runSelfTest(): Promise<SelfTestRow[]> {
     return { ok, detail: check.log.trim().split('\n')[0] || 'no log' };
   });
 
+  // 6. Fixes from the branch review.
+  const coloursOf = () => {
+    const out = renderer.readGrid();
+    const seen = new Set<string>();
+    for (let i = 0; i < out.width * out.height; i++) seen.add(rgbToHex([out.data[i * 4], out.data[i * 4 + 1], out.data[i * 4 + 2]]));
+    return seen;
+  };
+
+  attempt('own colours: a logo on a transparent background keeps its black backdrop', () => {
+    renderer.setSource(testCanvas((ctx) => { ctx.fillStyle = '#101040'; ctx.fillRect(64, 36, 128, 72); }));
+    const scene = sceneFor('bayer4', 'mono');
+    scene.palette = { kind: 'auto', count: 2 };
+    renderer.setScene(scene);
+    renderer.render(0);
+    const seen = coloursOf();
+    return { ok: seen.has('#000000') && seen.has('#101040'), detail: [...seen].join(', ') };
+  });
+
+  attempt('own colours are picked once per source, not on every scene change', () => {
+    const live = testCanvas((ctx) => { ctx.fillStyle = '#204080'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#e0e0e0'; ctx.fillRect(0, 0, W / 2, H); });
+    renderer.setSource(live);
+    const scene = sceneFor('bayer4', 'mono');
+    scene.palette = { kind: 'auto', count: 2 };
+    renderer.setScene(scene);
+    renderer.render(0);
+    const before = [...coloursOf()].sort().join(',');
+    // Repaint the same canvas, then nudge an unrelated control.
+    const ctx = live.getContext('2d')!;
+    ctx.fillStyle = '#ff0000';
+    ctx.fillRect(0, 0, W, H);
+    scene.dither.strength = 0.9;
+    renderer.setScene(scene);
+    scene.dither.strength = 1;
+    renderer.setScene(scene);
+    renderer.render(0);
+    const after = [...coloursOf()].sort().join(',');
+    return { ok: before === after && !after.includes('#ff0000'), detail: `${before} -> ${after}` };
+  });
+
+  attempt('a still scene is drawn once, then skipped until something changes', () => {
+    renderer.setSource(ramp);
+    const scene = sceneFor('atkinson', 'mono');
+    renderer.setScene(scene);
+    const first = renderer.render(0);
+    const second = renderer.render(1);
+    scene.dither.grid = 128;
+    renderer.setScene(scene);
+    const third = renderer.render(2);
+    scene.dither.mode = 'bayer4';
+    scene.dither.animate = 1;
+    renderer.setScene(scene);
+    const moving = [renderer.render(3), renderer.render(3.5)];
+    return { ok: first === true && second === false && third === true && moving.every((v) => v === true), detail: `${first}, ${second}, ${third}, ${moving.join(', ')}` };
+  });
+
   renderer.dispose();
   return rows;
 }

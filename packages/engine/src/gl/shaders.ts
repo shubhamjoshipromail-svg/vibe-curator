@@ -93,7 +93,10 @@ float thresholdAt(ivec2 p) {
     float py = float(p.y);
     vec2 r = vec2(px * uRot.x + py * uRot.y, -px * uRot.y + py * uRot.x) / uCell;
     vec2 f = r - floor(r) - 0.5;
-    return min(1.0, length(f) * 1.41421356);
+    float d = length(f);
+    float area = 3.14159265358979 * d * d;
+    if (d > 0.5) area -= 4.0 * (d * d * acos(0.5 / d) - 0.5 * sqrt(d * d - 0.25));
+    return min(0.9999, area);
   }
   return 0.5;
 }
@@ -104,23 +107,37 @@ void main() {
 
   vec3 lin = toLinear(c);
   vec3 lab = toOklab(lin);
+  // Closest colour, then the closest one that is actually a different colour.
   int i1 = 0;
-  int i2 = 0;
   float d1 = 1e9;
-  float d2 = 1e9;
   for (int i = 0; i < 16; i++) {
     if (i >= uPalCount) break;
     vec3 e = lab - uPalLab[i];
     float d = dot(e, e);
-    if (d < d1) { d2 = d1; i2 = i1; d1 = d; i1 = i; }
-    else if (d < d2) { d2 = d; i2 = i; }
+    if (d < d1) { d1 = d; i1 = i; }
   }
-  vec3 a = uPalLin[i1];
-  vec3 edge = uPalLin[i2] - a;
-  float len2 = dot(edge, edge);
-  float q = len2 > 0.0 ? clamp(dot(lin - a, edge) / len2, 0.0, 1.0) : 0.0;
+  int i2 = i1;
+  float d2 = 1e9;
+  for (int i = 0; i < 16; i++) {
+    if (i >= uPalCount) break;
+    vec3 away = uPalLin[i] - uPalLin[i1];
+    if (dot(away, away) == 0.0) continue;
+    vec3 e = lab - uPalLab[i];
+    float d = dot(e, e);
+    if (d < d2) { d2 = d; i2 = i; }
+  }
+  // Order the pair dark to light so dots keep one polarity across the tonal range.
+  const vec3 W = vec3(0.2126, 0.7152, 0.0722);
+  bool nearestIsDark = dot(W, uPalLin[i2]) >= dot(W, uPalLin[i1]);
+  int dark = nearestIsDark ? i1 : i2;
+  int light = nearestIsDark ? i2 : i1;
+  vec3 a = uPalLin[dark];
+  vec3 edge = uPalLin[light] - a;
+  float len2 = dot(W * edge, edge);
+  float q = len2 > 0.0 ? clamp(dot(W * (lin - a), edge) / len2, 0.0, 1.0) : 0.0;
+  float qEff = nearestIsDark ? q * uStrength : 1.0 - (1.0 - q) * uStrength;
   float t = uMode == 1 ? 0.5 : thresholdAt(ivec2(gl_FragCoord.xy));
-  outColor = vec4(t < q * uStrength ? uPal[i2] : uPal[i1], 1.0);
+  outColor = vec4(t < qEff ? uPal[light] : uPal[dark], 1.0);
 }
 `;
 

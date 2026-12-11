@@ -36,6 +36,19 @@ export function frameOffset(time: number, animate: number): number {
   return Math.floor(time * 24 * animate);
 }
 
+/**
+ * Share of a unit cell that lies within distance d of its centre.
+ *
+ * Using the area, not the distance, as the threshold is what makes a halftone
+ * dot cover exactly the share of the cell that the light calls for. Capped just
+ * under 1 so pure white never gains a stray dark pixel at a cell corner.
+ */
+export function spotArea(d: number): number {
+  let area = Math.PI * d * d;
+  if (d > 0.5) area -= 4 * (d * d * Math.acos(0.5 / d) - 0.5 * Math.sqrt(d * d - 0.25));
+  return Math.min(0.9999, area);
+}
+
 export function makeThreshold(d: Scene['dither'], time: number): (x: number, y: number) => number {
   const f = frameOffset(time, d.animate);
 
@@ -59,7 +72,7 @@ export function makeThreshold(d: Scene['dither'], time: number): (x: number, y: 
       const ry = (-px * sin + y * cos) / d.cell;
       const fx = rx - Math.floor(rx) - 0.5;
       const fy = ry - Math.floor(ry) - 0.5;
-      return Math.min(1, Math.sqrt(fx * fx + fy * fy) * 1.41421356);
+      return spotArea(Math.sqrt(fx * fx + fy * fy));
     };
   }
 

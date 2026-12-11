@@ -36,7 +36,8 @@ export interface Renderer {
   setSource(el: SourceElement): void;
   setScene(scene: Scene): { ok: true } | { ok: false; errors: string[] };
   checkEffect(glsl: string): { ok: boolean; log: string };
-  render(timeSeconds: number): void;
+  /** Draws a frame. Returns false when nothing changed since the last one and the draw was skipped. */
+  render(timeSeconds: number): boolean;
   /** The dithered picture at grid resolution, rows top to bottom. */
   readGrid(): Raster;
   toPNG(scale?: number): Promise<Blob>;
@@ -108,6 +109,12 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   let lost = false;
   let rendered = false;
   let cpuGrid: Raster | null = null;
+  // Bumped on every accepted change, so a frame can tell whether it would differ from the last.
+  let sourceVersion = 0;
+  let sceneVersion = 0;
+  let lastFrameKey: string | null = null;
+  // Which source and colour count the automatic palette was taken from; null until it has been.
+  let autoPaletteKey: string | null = null;
 
   // GL objects, rebuilt by init() after a context restore.
   let vao: WebGLVertexArrayObject;
@@ -185,6 +192,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     ping = pong = grid = null;
     sourceReady = false;
     rendered = false;
+    lastFrameKey = null;
   }
 
   function ensureTargets() {
@@ -234,8 +242,24 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     return { width, height, data: ctx.getImageData(0, 0, width, height).data };
   }
 
+  /**
+   * Resolve the scene's palette. An automatic palette is taken once per source
+   * and colour count: re-extracting on every slider move would stall on large
+   * pictures, and on video the colours would jump to whichever frame was
+   * showing when a control was touched.
+   */
   function refreshPalette() {
-    palette = resolvePalette(scene.palette, scene.palette.kind === 'auto' ? sourceRaster(128) : undefined);
+    if (scene.palette.kind !== 'auto') {
+      palette = resolvePalette(scene.palette);
+      autoPaletteKey = null;
+      return;
+    }
+    const key = `${sourceVersion}:${scene.palette.count}`;
+    if (key === autoPaletteKey) return;
+    const raster = sourceRaster(128);
+    palette = resolvePalette(scene.palette, raster);
+    autoPaletteKey = raster ? key : null; // no frame yet: try again once there is one
+    sceneVersion++;
   }
 
   function effectProgram(glsl: string): { program?: Program; log: string } {
@@ -351,12 +375,25 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     return { width: t.width, height: t.height, data };
   }
 
-  function render(time: number) {
-    if (lost || !canvas.width || !canvas.height) return;
+  function render(time: number): boolean {
+    if (lost || !canvas.width || !canvas.height) return false;
     if (sourceIsVideo || !sourceReady) {
       const fresh = uploadSource();
-      if (!fresh && !sourceReady) return; // nothing to show yet; keep whatever is on screen
+      if (!fresh && !sourceReady) return false; // nothing to show yet; keep whatever is on screen
     }
+    if (scene.palette.kind === 'auto' && autoPaletteKey === null) refreshPalette();
+
+    // A still picture with a still pattern would come out identical, so skip it.
+    // This is what keeps error diffusion, which runs on the CPU, from burning a
+    // core to redraw the same frame sixty times a second.
+    const d = scene.dither;
+    const usesPattern = d.mode !== 'none' && d.mode !== 'floyd-steinberg' && d.mode !== 'atkinson';
+    const moving = sourceIsVideo || scene.motion.kind !== 'none' || scene.effects.some((e) => e.enabled);
+    const frameKey = moving
+      ? null
+      : `${sceneVersion}|${sourceVersion}|${canvas.width}x${canvas.height}|${usesPattern ? frameOffset(time, d.animate) : 0}`;
+    if (frameKey !== null && frameKey === lastFrameKey && rendered) return false;
+    lastFrameKey = frameKey;
     ensureTargets();
     gl.bindVertexArray(vao);
     gl.disable(gl.BLEND);
@@ -393,6 +430,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     gl.uniform1f(blitProgram.uniforms.uFlipY, 1);
     draw(null, canvas.width, canvas.height);
     rendered = true;
+    return true;
   }
 
   const onLost = (e: Event) => { e.preventDefault(); lost = true; };
@@ -407,6 +445,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       source = el;
       sourceIsVideo = typeof HTMLVideoElement !== 'undefined' && el instanceof HTMLVideoElement;
       sourceReady = false;
+      sourceVersion++;
       if (!lost) uploadSource();
       refreshPalette();
     },
@@ -424,6 +463,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
         if (errors.length) return { ok: false, errors };
       }
       scene = structuredClone(checked.scene);
+      sceneVersion++;
       refreshPalette();
       return { ok: true };
     },

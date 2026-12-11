@@ -15,10 +15,9 @@ it('extracts red and blue from a half-and-half image', () => {
 it('pads a single-colour image to two colours', () => {
   expect(extractPalette(solid(4, 4, () => [10, 10, 10, 255]), 4).length).toBe(2);
 });
-it('ignores fully transparent pixels', () => {
-  const img = solid(8, 8, (x) => (x < 4 ? [255, 0, 0, 255] : [0, 255, 0, 0]));
-  expect(extractPalette(img, 2).map(rgbToHex)).toContain('#ff0000');
-  expect(extractPalette(img, 2).map(rgbToHex)).not.toContain('#00ff00');
+it('treats transparent pixels as black, the way the renderer shows them', () => {
+  const img = solid(8, 8, (x) => (x < 3 ? [255, 0, 0, 255] : x < 6 ? [0, 0, 255, 255] : [0, 255, 0, 0]));
+  expect(extractPalette(img, 3).map(rgbToHex).sort()).toEqual(['#000000', '#0000ff', '#ff0000']);
 });
 it('resolves presets and makes an 8-step ramp, dark to light', () => {
   expect(resolvePalette({ kind: 'preset', name: 'mono' })).toEqual([[0, 0, 0], [255, 255, 255]]);
