@@ -47,7 +47,7 @@ void main() {
   vec4 c = texture(uTexture, p * uCover + 0.5);
   vec3 rgb = c.rgb * c.a;
   // Mirrors tone.ts. Skipped entirely when neutral so untouched pictures stay bit-exact.
-  if (uToneOn == 1) rgb = pow(clamp((rgb - 0.5) * uToneSlope + 0.5, 0.0, 1.0), vec3(uToneGamma));
+  if (uToneOn == 1) rgb = clamp((pow(clamp(rgb, 0.0, 1.0), vec3(uToneGamma)) - 0.5) * uToneSlope + 0.5, 0.0, 1.0);
   outColor = vec4(rgb, 1.0);
 }
 `;

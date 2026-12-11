@@ -5,6 +5,7 @@
  * region reflecting 5% light gets 5% lit pixels and its detail thins out. Tone
  * is the control for that. Brightness is a gamma curve, not a gain, so it lifts
  * shadows without clipping highlights and leaves black and white where they are.
+ * It is applied first, so contrast works on the picture as already brightened.
  *
  * The source shader in gl/shaders.ts applies the same two steps.
  */
@@ -16,7 +17,7 @@ export const NEUTRAL_TONE: Tone = { brightness: 0, contrast: 0 };
 
 /** Contrast slope and brightness exponent for a tone. Shared with the renderer's uniforms. */
 export function toneFactors(tone: Tone): { slope: number; gamma: number } {
-  return { slope: Math.pow(2, tone.contrast * 1.5), gamma: Math.pow(2, -tone.brightness * 1.5) };
+  return { slope: Math.pow(2, tone.contrast * 1.5), gamma: Math.pow(2, -tone.brightness * 3) };
 }
 
 export function isNeutral(tone: Tone | undefined): boolean {
@@ -27,8 +28,8 @@ export function isNeutral(tone: Tone | undefined): boolean {
 export function toneChannel(c: number, tone: Tone): number {
   if (isNeutral(tone)) return c;
   const { slope, gamma } = toneFactors(tone);
-  const stretched = Math.min(1, Math.max(0, (c - 0.5) * slope + 0.5));
-  return Math.pow(stretched, gamma);
+  const lifted = Math.pow(Math.min(1, Math.max(0, c)), gamma);
+  return Math.min(1, Math.max(0, (lifted - 0.5) * slope + 0.5));
 }
 
 /** Composite a raster on black, then tone it. Output is opaque. */

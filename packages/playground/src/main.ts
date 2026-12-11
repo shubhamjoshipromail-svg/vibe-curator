@@ -419,7 +419,7 @@ function playground() {
   }
 
   async function useSample() {
-    await guarded(async () => api.loadBlob(await (await fetch('./sample.png')).blob(), 'image', 'sample.png'));
+    await guarded(async () => api.loadBlob(await (await fetch('./sample.jpg')).blob(), 'image', 'sample.jpg'));
   }
 
   picker.addEventListener('change', () => {

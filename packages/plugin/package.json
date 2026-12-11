@@ -1,0 +1,16 @@
+{
+  "name": "vibe-curator",
+  "version": "2.0.0",
+  "description": "Turn any picture or clip into a living, dithered scene from your own coding agent. Runs entirely on your machine.",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "vibe-curator": "bin/vibe-curator.mjs" },
+  "files": ["bin", "src", "web", "skills", ".claude-plugin", ".mcp.json", "README.md"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build:web": "node scripts/build-web.mjs",
+    "test": "node --test test/*.test.mjs",
+    "prepack": "npm run build:web"
+  },
+  "keywords": ["dither", "mcp", "claude", "codex", "webgl", "generative-art", "shader"]
+}

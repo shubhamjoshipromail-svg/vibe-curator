@@ -43,26 +43,32 @@ async function run(api: PageApi, cmd: Command, token: string): Promise<unknown> 
   }
 }
 
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 export function connectAgent(token: string, api: PageApi, onStatus: (text: string) => void): void {
   const headers = { 'X-Vibe-Token': token, 'Content-Type': 'application/json' };
+  // A new address in the same tab means the agent restarted with a new token.
+  window.addEventListener('hashchange', () => location.reload());
   const loop = async () => {
-    onStatus('Connected to your agent');
     for (;;) {
       let cmd: Command | null = null;
       try {
         const res = await fetch('/agent/next', { method: 'POST', headers });
-        if (res.status === 403) { onStatus('This tab is no longer the one your agent is using'); return; }
+        if (res.status === 403) { onStatus('This tab belongs to an earlier run of your agent. Use the new tab it opened.'); return; }
+        onStatus('Connected to your agent');
         if (res.status === 200) cmd = (await res.json()) as Command;
       } catch {
-        onStatus('Lost the connection to your agent. Reload once it is running again.');
-        return;
+        // The agent's server is not answering. It may be restarting, so keep trying.
+        onStatus('Waiting for your agent to come back…');
+        await pause(2000);
+        continue;
       }
       if (!cmd) continue;
       let body: Record<string, unknown>;
       try { body = { id: cmd.id, ok: true, data: await run(api, cmd, token) }; }
       catch (err) { body = { id: cmd.id, ok: false, error: err instanceof Error ? err.message : String(err) }; }
       try { await fetch('/agent/result', { method: 'POST', headers, body: JSON.stringify(body) }); }
-      catch { onStatus('Lost the connection to your agent. Reload once it is running again.'); return; }
+      catch { /* the next poll reports the lost connection */ }
     }
   };
   void loop();

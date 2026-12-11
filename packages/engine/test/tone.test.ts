@@ -51,3 +51,9 @@ it('wraps the animated pattern instead of growing without limit', () => {
   expect(Number.isFinite(far(3, 5))).toBe(true);
   expect(makeThreshold(d, -5)(3, 5)).toBeGreaterThan(0);
 });
+it('has enough reach to bring a dark picture into the midtones', () => {
+  expect(toneChannel(0.1, { brightness: 0.6, contrast: 0 })).toBeGreaterThan(0.45);
+});
+it('brightens before adding contrast, so contrast cannot crush a dark picture that was just lifted', () => {
+  expect(toneChannel(0.1, { brightness: 0.6, contrast: 0.2 })).toBeGreaterThan(0.4);
+});

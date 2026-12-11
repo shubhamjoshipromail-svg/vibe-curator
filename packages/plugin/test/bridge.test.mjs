@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { createBridge } from '../src/bridge.mjs';
+
+function webDir() {
+  const dir = mkdtempSync(join(tmpdir(), 'vibe-web-'));
+  writeFileSync(join(dir, 'index.html'), '<!doctype html><title>t</title>');
+  return dir;
+}
+async function start(extra = {}) {
+  const opened = [];
+  const bridge = await createBridge({ webDir: webDir(), port: 0, open: (u) => opened.push(u), connectWaitMs: 300, ...extra });
+  return { bridge, opened, base: `http://127.0.0.1:${bridge.port}` };
+}
+const hdr = (bridge) => ({ 'X-Vibe-Token': bridge.token, 'Content-Type': 'application/json' });
+
+test('serves the page and refuses paths outside it', async () => {
+  const { bridge, base } = await start();
+  assert.match(await (await fetch(base + '/')).text(), /doctype/);
+  assert.equal((await fetch(base + '/%2e%2e/%2e%2e/etc/passwd')).status, 404);
+  await bridge.close();
+});
+
+test('refuses agent calls without the token, and requests for another host name', async () => {
+  const { bridge, base } = await start();
+  assert.equal((await fetch(base + '/agent/next', { method: 'POST' })).status, 403);
+  assert.equal((await fetch(base + '/agent/next', { method: 'POST', headers: { 'X-Vibe-Token': 'nope' } })).status, 403);
+  const status = await new Promise((done) => request({ host: '127.0.0.1', port: bridge.port, path: '/', headers: { Host: 'evil.example' } }, (r) => { r.resume(); done(r.statusCode); }).end());
+  assert.equal(status, 403);
+  await bridge.close();
+});
+
+test('hands a command to the page and returns the page\'s answer', async () => {
+  const { bridge, base } = await start();
+  const page = (async () => {
+    const cmd = await (await fetch(base + '/agent/next', { method: 'POST', headers: hdr(bridge) })).json();
+    await fetch(base + '/agent/result', { method: 'POST', headers: hdr(bridge), body: JSON.stringify({ id: cmd.id, ok: true, data: { echo: cmd.type } }) });
+  })();
+  assert.deepEqual(await bridge.send('get_scene'), { echo: 'get_scene' });
+  await page;
+  await bridge.close();
+});
+
+test('passes on the page\'s error message', async () => {
+  const { bridge, base } = await start();
+  const page = (async () => {
+    const cmd = await (await fetch(base + '/agent/next', { method: 'POST', headers: hdr(bridge) })).json();
+    await fetch(base + '/agent/result', { method: 'POST', headers: hdr(bridge), body: JSON.stringify({ id: cmd.id, ok: false, error: 'no picture' }) });
+  })();
+  await assert.rejects(bridge.send('screenshot'), /no picture/);
+  await page;
+  await bridge.close();
+});
+
+test('opens the browser when no page is connected, and says how to connect if none comes', async () => {
+  const { bridge, opened } = await start();
+  await assert.rejects(bridge.send('get_scene'), /did not connect/);
+  assert.equal(opened.length, 1);
+  assert.match(opened[0], /#agent=/);
+  await bridge.close();
+});
+
+test('serves a local file once, by an id only the server knows', async () => {
+  const { bridge, base } = await start();
+  const file = join(mkdtempSync(join(tmpdir(), 'vibe-f-')), 'a.png');
+  writeFileSync(file, 'PNGDATA');
+  const url = bridge.offerFile(file);
+  assert.equal((await fetch(base + url)).status, 403);
+  assert.equal(await (await fetch(base + url, { headers: hdr(bridge) })).text(), 'PNGDATA');
+  assert.equal((await fetch(base + url, { headers: hdr(bridge) })).status, 404);
+  await bridge.close();
+});
