@@ -20,7 +20,38 @@ export function containSize(boxW: number, boxH: number, srcW: number, srcH: numb
   return { width: Math.round(srcW * k), height: Math.round(srcH * k) };
 }
 
-export interface LoadedSource { kind: 'image' | 'video'; element: HTMLImageElement | HTMLVideoElement }
+export interface LoadedSource {
+  kind: 'image' | 'video';
+  element: HTMLImageElement | HTMLVideoElement;
+  /** Stop playback and free the file. Called when another source takes its place. */
+  release(): void;
+}
+
+/**
+ * Holds the one source on screen.
+ *
+ * Without this, every dropped video would keep decoding in the background
+ * after it was replaced, and two quick drops would show whichever finished
+ * loading last rather than whichever was dropped last.
+ */
+export function createSourceSlot<T extends { release(): void }>() {
+  let latest = 0;
+  let held: T | null = null;
+  return {
+    /** Call when a load starts. Pass the token back to accept(). */
+    begin(): number { return ++latest; },
+    /** Take a finished load. A load that is no longer the newest is released and refused. */
+    accept(token: number, item: T): boolean {
+      if (token !== latest) { item.release(); return false; }
+      held?.release();
+      held = item;
+      return true;
+    },
+    /** True while `token` is still the newest load. */
+    isLatest(token: number): boolean { return token === latest; },
+    current(): T | null { return held; },
+  };
+}
 
 export function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -37,6 +68,7 @@ function loadVideo(url: string): Promise<HTMLVideoElement> {
     video.muted = true;
     video.loop = true;
     video.playsInline = true;
+    video.preload = 'auto';
     video.onloadeddata = () => { void video.play().catch(() => {}); resolve(video); };
     video.onerror = () => reject(new Error('That video could not be played by this browser.'));
     video.src = url;
@@ -47,7 +79,23 @@ export async function loadSource(file: File): Promise<LoadedSource> {
   const kind = kindOfFile(file.type);
   if (kind === 'unsupported') throw new Error(UNSUPPORTED_MESSAGE);
   const url = URL.createObjectURL(file);
-  return kind === 'image'
-    ? { kind, element: await loadImage(url) }
-    : { kind, element: await loadVideo(url) };
+  try {
+    if (kind === 'image') {
+      return { kind, element: await loadImage(url), release: () => URL.revokeObjectURL(url) };
+    }
+    const video = await loadVideo(url);
+    return {
+      kind,
+      element: video,
+      release: () => {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+        URL.revokeObjectURL(url);
+      },
+    };
+  } catch (err) {
+    URL.revokeObjectURL(url);
+    throw err;
+  }
 }

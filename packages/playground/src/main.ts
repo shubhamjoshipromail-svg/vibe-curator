@@ -4,7 +4,7 @@ import {
 } from '@vibe-curator/engine';
 import { LOOKS } from './looks';
 import { buildAgentPrompt } from './prompt';
-import { UNSUPPORTED_MESSAGE, containSize, kindOfFile, loadImage, loadSource, parseHexList, type LoadedSource } from './source';
+import { UNSUPPORTED_MESSAGE, containSize, createSourceSlot, kindOfFile, loadImage, loadSource, parseHexList, type LoadedSource } from './source';
 import { button, downloadBlob, el, section, select, slider } from './ui';
 import './style.css';
 
@@ -71,6 +71,11 @@ function playground() {
   let hasSource = false;
   let sourceShape = { width: 0, height: 0 };
   let activeLook = LOOKS[0].id;
+  // What the Colours menu shows. Kept apart from the scene so that choosing
+  // Custom always shows its field, even while the typed colours are not yet valid.
+  let paletteChoice = 'mono';
+  const choiceOf = (p: Scene['palette']) => (p.kind === 'preset' ? p.name : p.kind);
+  const slot = createSourceSlot<LoadedSource>();
 
   /** Apply a change. A scene the engine refuses is reported and the last good one keeps rendering. */
   function apply(next: Scene): boolean {
@@ -108,12 +113,11 @@ function playground() {
 
   function buildPanel() {
     const d = scene.dither, m = scene.motion;
-    const paletteValue = scene.palette.kind === 'preset' ? scene.palette.name : scene.palette.kind;
 
     const looks = el('div', { class: 'looks' }, LOOKS.map((look) =>
       button(look.label, () => {
         activeLook = look.id;
-        apply(look.apply(scene));
+        if (apply(look.apply(scene))) paletteChoice = choiceOf(scene.palette);
         buildPanel();
       }, look.id === activeLook ? 'look active' : 'look')));
 
@@ -135,16 +139,19 @@ function playground() {
         ...Object.keys(PRESET_PALETTES).map((name) => ({ value: name, label: PALETTE_LABELS[name] ?? name })),
         { value: 'auto', label: 'Own colours, from the picture' },
         { value: 'custom', label: 'Custom' },
-      ], paletteValue, (v) => change((s) => {
-        if (v === 'auto') s.palette = { kind: 'auto', count: 8 };
-        else if (v === 'custom') s.palette = { kind: 'custom', colors: parseHexList(customColors) };
-        else s.palette = { kind: 'preset', name: v };
-      }, true)),
+      ], paletteChoice, (v) => {
+        paletteChoice = v;
+        change((s) => {
+          if (v === 'auto') s.palette = { kind: 'auto', count: 8 };
+          else if (v === 'custom') s.palette = { kind: 'custom', colors: parseHexList(customColors) };
+          else s.palette = { kind: 'preset', name: v };
+        }, true);
+      }),
     ];
     if (scene.palette.kind === 'auto') {
       paletteFields.push(slider('How many', { min: 2, max: 16, step: 1, value: scene.palette.count }, (v) => change((s) => { s.palette = { kind: 'auto', count: v }; })));
     }
-    if (scene.palette.kind === 'custom') {
+    if (paletteChoice === 'custom') {
       const input = el('input', { type: 'text', value: customColors, spellcheck: false });
       input.setAttribute('aria-label', 'Custom colours, as #rrggbb separated by commas');
       input.addEventListener('input', () => {
@@ -231,21 +238,23 @@ function playground() {
     dropZone.classList.toggle('over-picture', hasSource);
   }
 
-  async function useFile(file: File) {
-    if (kindOfFile(file.type) === 'unsupported') { report(UNSUPPORTED_MESSAGE); return; }
+  async function load(name: string, start: () => Promise<LoadedSource>) {
+    const token = slot.begin();
     try {
-      useSource(await loadSource(file), file.name);
+      const loaded = await start();
+      if (slot.accept(token, loaded)) useSource(loaded, name);
     } catch (err) {
-      report(err instanceof Error ? err.message : String(err));
+      if (slot.isLatest(token)) report(err instanceof Error ? err.message : String(err));
     }
   }
 
+  async function useFile(file: File) {
+    if (kindOfFile(file.type) === 'unsupported') { report(UNSUPPORTED_MESSAGE); return; }
+    await load(file.name, () => loadSource(file));
+  }
+
   async function useSample() {
-    try {
-      useSource({ kind: 'image', element: await loadImage('./sample.png') }, 'sample.png');
-    } catch (err) {
-      report(err instanceof Error ? err.message : String(err));
-    }
+    await load('sample.png', async () => ({ kind: 'image', element: await loadImage('./sample.png'), release: () => {} }));
   }
 
   picker.addEventListener('change', () => {
