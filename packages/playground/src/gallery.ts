@@ -8,6 +8,8 @@
  */
 import { BUILTIN_EFFECTS, DEFAULT_FEEL, defaultScene, type Scene, type SceneEffect, type Treatment } from '@vibe-curator/engine';
 import { LOOKS } from './looks';
+import * as coded_ from './generated';
+import type { GeneratedScene } from './generated';
 
 export interface GalleryItem {
   id: string;
@@ -27,17 +29,32 @@ const sound = (kind: NonNullable<Scene['audio']>['ambience']['kind']): Scene['au
 function make(id: string, name: string, description: string, source: Scene['source'], look: string, edit: (s: Scene) => void): GalleryItem {
   const scene = lookOf(look, defaultScene(source));
   edit(scene);
-  return { id, name, description, source: source.kind === 'procedural' ? 'procedural' : 'sample', scene };
+  return { id, name, description, source: source.kind === 'image' ? 'sample' : 'procedural', scene };
 }
 
 const koi: Scene['source'] = { kind: 'procedural', ref: 'living-koi' };
 const cloud: Scene['source'] = { kind: 'procedural', ref: 'drifting-cloud' };
 const flower: Scene['source'] = { kind: 'procedural', ref: 'blooming-flower' };
+/** A scene drawn entirely by code: the look is applied on top, like any other. */
+function coded(id: string, description: string, g: GeneratedScene, look: string, edit: (s: Scene) => void = () => {}): GalleryItem {
+  const scene = lookOf(look, { ...defaultScene({ kind: 'generated', ref: id }), generator: { glsl: g.glsl, params: structuredClone(g.params) } });
+  edit(scene);
+  return { id, name: g.name, description, source: 'procedural', scene };
+}
+
 const photo: Scene['source'] = { kind: 'image', ref: 'sample.jpg' };
 const EMBERS = BUILTIN_EFFECTS.find((e) => /ember/.test(e.name))?.name;
 const CAUSTICS = BUILTIN_EFFECTS.find((e) => /caustic/.test(e.name))?.name;
 
 export const GALLERY: GalleryItem[] = [
+  coded('koi-pond', 'Koi seen from above, bending as they swim under lily pads. Drawn live by code.', coded_.koi, 'cinematic', (s) => { s.audio = sound('water'); }),
+  coded('night-garden', 'Flowers that open ring by ring, rest, and fold again.', coded_.flower, 'cinematic', (s) => { s.audio = sound('room'); }),
+  coded('deep-drift', 'Jellyfish pulsing upward through deep water, trailing their tentacles.', coded_.jellyfish, 'cinematic', (s) => { s.audio = sound('water'); }),
+  coded('rain-city', 'A city at night in the rain, mirrored in the wet street.', coded_.city, 'cinematic', (s) => { s.audio = sound('rain'); }),
+  coded('aurora-lake', 'Northern lights over mountains and a still lake.', coded_.aurora, 'cinematic', (s) => { s.audio = sound('wind'); }),
+  coded('campfire', 'A campfire under the stars, with sparks and the sound of the fire.', coded_.campfire, 'cinematic', (s) => { s.audio = sound('fire'); }),
+  coded('sunset-swell', 'A striped sun setting over the sea in eight dusk colours.', coded_.sunset, 'dusk', (s) => { s.audio = sound('water'); }),
+  coded('lantern-river', 'Paper lanterns rising over a river at night.', coded_.lanterns, 'cinematic', (s) => { s.audio = sound('wind'); }),
   make('koi-dusk', 'Koi pond at dusk', 'Two koi circling in eight dusk colours, with water sound.', koi, 'dusk', (s) => {
     s.audio = sound('water');
     s.feel = { ...DEFAULT_FEEL, glow: 0.5 };

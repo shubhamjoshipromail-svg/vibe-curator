@@ -60,4 +60,13 @@ describe('scene files on the new tab', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain('dither.grid');
   });
+
+  it('accepts a scene drawn entirely by code, and refuses one whose file and scene disagree', () => {
+    const scene = { ...defaultScene({ kind: 'generated', ref: 'pond' }), generator: { glsl: 'vec4 scene(vec2 uv){ return vec4(uv, 0.0, 1.0); }', params: [] } };
+    const result = checkSceneFile(JSON.stringify({ version: 1, scene, source: { kind: 'generated' }, meta: { name: 'Pond' } }));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.bundle.source).toEqual({ kind: 'generated' });
+    expect(checkSceneFile(JSON.stringify({ version: 1, scene, source: { kind: 'procedural' } })).ok).toBe(false);
+    expect(checkSceneFile(JSON.stringify({ version: 1, scene: defaultScene({ kind: 'generated', ref: 'x' }), source: { kind: 'generated' } })).ok).toBe(false);
+  });
 });

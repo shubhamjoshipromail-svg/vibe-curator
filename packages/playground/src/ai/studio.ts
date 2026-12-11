@@ -9,7 +9,7 @@ import type { Scene, SceneEffect } from '@vibe-curator/engine';
 import type { SceneResult } from '../api';
 import { button, el, select } from '../ui';
 import { DIRECTOR_SCHEMA, DIRECTOR_SYSTEM, planToPatch, type Plan } from './direct';
-import { EFFECT_SCHEMA, createEffect, type EffectResult } from './effect-gen';
+import { EFFECT_SCHEMA, createEffect, createGeneratedScene, type EffectResult, type GeneratedResult } from './effect-gen';
 import { extractJson } from './json';
 import {
   DEFAULT_MODELS, PROVIDER_NAMES, capabilities, forgetSettings, loadSettings, modelFor, musicProviders, saveSettings, withSessionKeys,
@@ -21,6 +21,8 @@ import { buildImageCall, buildMusicCall, buildTextCall, readImage, readMusic, re
 export interface AiHost {
   checkEffect(glsl: string): { ok: boolean; log: string };
   addEffect(effect: SceneEffect): SceneResult;
+  checkGenerator(glsl: string): { ok: boolean; log: string };
+  openGenerated(generated: { name: string; glsl: string; params: SceneEffect['params'] }): SceneResult;
   /** The open scene, or null when nothing is open. */
   scene(): Scene | null;
   /** The scene's colours, dark to light, as #rrggbb. */
@@ -40,10 +42,13 @@ export interface Ai {
   useSessionKeys(keys: AiSettings['keys']): void;
   openKeys(): void;
   openPicture(): void;
+  openScene(): void;
   /** The editor's "Create with AI" controls. */
   section(): Node[];
   generateEffect(prompt: string, change?: string): Promise<EffectResult>;
   generateImage(prompt: string, style?: string): Promise<SceneResult>;
+  /** Write a whole animated picture as code. If a generated scene is open, `change` reworks it instead. */
+  generateScene(prompt: string, change?: boolean): Promise<GeneratedResult>;
   generateMusic(prompt: string): Promise<{ music: string; provider: string }>;
   directScene(hint?: string): Promise<{ rationale: string; living: number; ambience: string }>;
 }
@@ -69,7 +74,7 @@ export function createAi(host: AiHost, store: Pick<Storage, 'getItem' | 'setItem
   let busy: { label: string; stop: AbortController } | null = null;
   let status = '';
   let failed = false;
-  const drafts = { effect: '', change: '', picture: '', style: STYLES[0], music: '', hint: '' };
+  const drafts = { effect: '', change: '', picture: '', style: STYLES[0], music: '', hint: '', scene: '', rework: '' };
 
   async function job<T>(label: string, work: (signal: AbortSignal, progress: (text: string) => void, done: (text: string) => void) => Promise<T>): Promise<T> {
     if (busy) throw new Error(`Still working on: ${busy.label}. Wait for it to finish, or stop it.`);
@@ -114,6 +119,21 @@ export function createAi(host: AiHost, store: Pick<Storage, 'getItem' | 'setItem
     const added = host.addEffect(result.effect);
     if (!added.ok) throw new Error(added.errors.join('\n'));
     done(`Added "${result.effect.name}"${result.notes ? `: ${result.notes}` : '.'} Its sliders are under Effects.`);
+    return result;
+  });
+
+  const generateScene: Ai['generateScene'] = (prompt, change) => job('Writing the scene', async (signal, progress, done) => {
+    if (!prompt.trim()) throw new Error('Describe the scene first.');
+    const open = host.scene();
+    const previous = change && open?.source.kind === 'generated' && open.generator ? { name: open.source.ref, glsl: open.generator.glsl, params: open.generator.params } : undefined;
+    const result = await createGeneratedScene({ prompt: prompt.trim(), previous }, {
+      ask: (system, user) => ask({ system, user, schema: EFFECT_SCHEMA }, signal),
+      check: host.checkGenerator,
+      onAttempt: (n) => { if (n > 1) progress(`It did not compile. Asking for a fix (try ${n} of 3)…`); },
+    });
+    const opened = host.openGenerated({ name: result.name, ...result.generator });
+    if (!opened.ok) throw new Error(opened.errors.join('\n'));
+    done(`${previous ? 'Reworked' : 'Made'} "${result.name}"${result.notes ? `: ${result.notes}` : '.'}`);
     return result;
   });
 
@@ -271,8 +291,33 @@ export function createAi(host: AiHost, store: Pick<Storage, 'getItem' | 'setItem
     text.focus();
   }
 
+  function openScene() {
+    const text = el('textarea', { rows: 4, value: drafts.scene, placeholder: 'Three koi circling slowly in a dark pond, lily pads drifting above them' });
+    text.setAttribute('aria-label', 'Describe the scene');
+    text.addEventListener('input', () => { drafts.scene = text.value; });
+    const note = el('p', { class: 'notice' });
+    const can = capabilities(settings()).text;
+    const make: HTMLButtonElement = button('Write the scene', async () => {
+      make.disabled = true;
+      note.textContent = 'Writing the scene. This can take a minute…';
+      try { await generateScene(drafts.scene); dialog.close(); }
+      catch (err) { note.textContent = err instanceof Error ? err.message : String(err); make.disabled = false; }
+    }, 'primary');
+    dialog.replaceChildren(
+      el('h1', { textContent: 'Describe a living scene' }),
+      el('p', { class: 'sub', textContent: can
+        ? `${PROVIDER_NAMES[can]} writes the whole picture as code that draws itself, live. No photo is involved. The stronger the model, the better the scene: pick one under Keys → Models.`
+        : 'A model writes the whole picture as code that draws itself. This needs a key of your own, or a model on your own machine. An agent connected through the plugin can do it with no key.' }),
+      text,
+      note,
+      el('div', { class: 'row end' }, can ? [button('Cancel', () => dialog.close()), make] : [button('Cancel', () => dialog.close()), button('Add a key', openKeys, 'primary')]),
+    );
+    if (!dialog.open) dialog.showModal();
+    text.focus();
+  }
+
   // --- the editor's section ------------------------------------------------------
-  function area(key: 'effect' | 'music' | 'hint', label: string, placeholder: string, rows = 2) {
+  function area(key: 'effect' | 'music' | 'hint' | 'rework', label: string, placeholder: string, rows = 2) {
     const input = el('textarea', { rows, value: drafts[key], placeholder, class: 'prose' });
     input.setAttribute('aria-label', label);
     input.addEventListener('input', () => { drafts[key] = input.value; });
@@ -306,14 +351,20 @@ export function createAi(host: AiHost, store: Pick<Storage, 'getItem' | 'setItem
       area('effect', 'Describe the effect', 'Slow drifting scanlines with a soft glow that pulses with the music'),
       select('', [{ value: '', label: 'Make a new effect' }, ...mine.map((n) => ({ value: n, label: `Change "${n}"` }))], drafts.change, (v) => { drafts.change = v; }),
       act(can.text ? `Write it with ${PROVIDER_NAMES[can.text]}` : 'Needs a key that can write', () => generateEffect(drafts.effect, drafts.change || undefined), Boolean(can.text)),
+      ...(scene?.source.kind === 'generated' ? [
+        el('h3', { textContent: 'This scene' }),
+        area('rework', 'How to change the scene', 'More fish, and make the water darker'),
+        act(can.text ? `Rework it with ${PROVIDER_NAMES[can.text]}` : 'Needs a key that can write', () => generateScene(drafts.rework, true), Boolean(can.text)),
+      ] : []),
       el('h3', { textContent: 'Life in this picture' }),
       el('p', { class: 'sub', textContent: 'A model looks at the picture and places rain, flame sway and flicker where they belong, and picks an ambience.' }),
       area('hint', 'Anything it should know', 'Optional: make it a stormy night', 1),
-      act('Bring it to life', () => directScene(drafts.hint), Boolean(can.text) && scene?.source.kind !== 'procedural'),
+      act('Bring it to life', () => directScene(drafts.hint), Boolean(can.text) && (scene?.source.kind === 'image' || scene?.source.kind === 'video')),
       el('h3', { textContent: 'Music' }),
       area('music', 'Describe the music', 'Slow warm piano for a rainy evening'),
       act(can.music ? 'Make 30 seconds of music' : 'Needs a Gemini or ElevenLabs key', () => generateMusic(drafts.music), Boolean(can.music)),
-      el('h3', { textContent: 'A new picture' }),
+      el('h3', { textContent: 'Something new' }),
+      act(can.text ? 'Describe a living scene…' : 'Needs a key that can write', async () => openScene(), Boolean(can.text)),
       act(can.image ? 'Describe a picture…' : 'Needs an OpenAI or Gemini key', async () => openPicture(), Boolean(can.image)),
       line,
       el('div', { class: 'row' }, [
@@ -327,6 +378,6 @@ export function createAi(host: AiHost, store: Pick<Storage, 'getItem' | 'setItem
   return {
     available: () => capabilities(settings()),
     useSessionKeys(keys) { session = keys; host.rebuild(); },
-    openKeys, openPicture, section, generateEffect, generateImage, generateMusic, directScene,
+    openKeys, openPicture, openScene, section, generateEffect, generateScene, generateImage, generateMusic, directScene,
   };
 }

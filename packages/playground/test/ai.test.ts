@@ -3,7 +3,7 @@ import { defaultScene } from '@vibe-curator/engine';
 import { DEFAULT_MODELS, capabilities, emptySettings, musicProviders, loadSettings, modelFor, saveSettings, withSessionKeys } from '../src/ai/keys';
 import { extractJson } from '../src/ai/json';
 import { buildImageCall, buildMusicCall, buildTextCall, explainFailure, readImage, readMusic, readText } from '../src/ai/providers';
-import { createEffect } from '../src/ai/effect-gen';
+import { createEffect, createGeneratedScene } from '../src/ai/effect-gen';
 import { planToPatch } from '../src/ai/direct';
 import { instrumentalOnly, musicInput } from '../src/ai/media-gen';
 
@@ -233,5 +233,30 @@ describe('music requests', () => {
     expect(instrumentalOnly('instrumental, no vocals')).toBe(true);
     expect(musicInput('slow piano')).toMatch(/^Create a 30-second instrumental music track\. No vocals/);
     expect(musicInput('a sung lullaby')).toMatch(/^Create a 30-second song with prominent vocals\./);
+  });
+});
+
+describe('creating a whole scene from a description', () => {
+  const good = JSON.stringify({ name: 'Koi Pond!', notes: 'Three koi', glsl: 'vec4 scene(vec2 uv){ return vec4(uv, 0.0, 1.0); }', params: [{ label: 'Fish', min: 1, max: 12, value: 6 }] });
+
+  it('asks with the scene contract and returns the code, name and sliders', async () => {
+    const asked: Array<[string, string]> = [];
+    const out = await createGeneratedScene({ prompt: 'koi circling a pond' }, { ask: async (s, u) => { asked.push([s, u]); return good; }, check: () => ({ ok: true, log: '' }) });
+    expect(asked[0][0]).toMatch(/vec4 scene\(vec2 uv\)/);
+    expect(asked[0][1]).toMatch(/Scene requested: koi circling a pond/);
+    expect(out).toMatchObject({ name: 'koi-pond', attempts: 1, generator: { params: [{ label: 'Fish', min: 1, max: 12, value: 6 }] } });
+  });
+
+  it('retries with the compiler log, and can change an existing scene', async () => {
+    const asked: string[] = [];
+    let n = 0;
+    const out = await createGeneratedScene({ prompt: 'more fish', previous: { name: 'pond', glsl: 'vec4 scene(vec2 uv){ return vec4(0.1); }', params: [] } }, {
+      ask: async (_s, u) => { asked.push(u); return good; },
+      check: () => (++n === 1 ? { ok: false, log: 'ERROR: 0:2: bad' } : { ok: true, log: '' }),
+    });
+    expect(asked[0]).toMatch(/Change this existing scene[\s\S]*vec4\(0\.1\)/);
+    expect(asked[1]).toMatch(/previous attempt was rejected[\s\S]*ERROR: 0:2: bad/);
+    expect(out.name).toBe('pond');
+    expect(out.attempts).toBe(2);
   });
 });

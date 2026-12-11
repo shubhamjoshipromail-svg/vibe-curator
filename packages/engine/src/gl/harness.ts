@@ -94,6 +94,17 @@ void main() {
 }
 `.trim();
 
+const SCENE_MAIN = `
+void main() {
+  outColor = scene(vUv);
+}
+`.trim();
+
+/** Wrap an authored `scene()` into a complete fragment shader: a picture made entirely by code. */
+export function buildSceneFragment(sceneGlsl: string): string {
+  return `${HARNESS_PREAMBLE}\n\n${sceneGlsl.trim()}\n\n${SCENE_MAIN}\n`;
+}
+
 /** Lines before the author's code, so a compiler log can be re-based onto it. */
 export const HARNESS_LINE_OFFSET = HARNESS_PREAMBLE.split('\n').length + 1;
 
@@ -149,11 +160,13 @@ const CANONICAL_FOR =
  * trace calls, so the budget assumes the worst: every loop nested in every
  * other.
  */
-export function guardEffectSource(src: string): GuardResult {
+export function guardEffectSource(src: string, entry: 'effect' | 'scene' = 'effect'): GuardResult {
   const errors: string[] = [];
   const code = stripComments(src);
 
-  if (!/vec4\s+effect\s*\(/.test(code)) {
+  if (entry === 'scene') {
+    if (!/vec4\s+scene\s*\(/.test(code)) errors.push('Must define `vec4 scene(vec2 uv)`.');
+  } else if (!/vec4\s+effect\s*\(/.test(code)) {
     errors.push('Must define `vec4 effect(vec2 uv, vec4 src)`.');
   }
   if (/\bwhile\b/.test(code) || /\bdo\b/.test(code)) {

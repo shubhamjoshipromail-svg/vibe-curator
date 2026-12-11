@@ -25,14 +25,14 @@ export const SHELVES: Shelf[] = ['Living scenes', 'Clips', 'Pictures'];
 
 /** The one shelf a project sits on, decided by what it is made from. */
 export function shelfOf(bundle: SceneBundle): Shelf {
-  if (bundle.source.kind === 'procedural') return 'Living scenes';
+  if (bundle.source.kind === 'procedural' || bundle.source.kind === 'generated') return 'Living scenes';
   return bundle.source.kind === 'video' ? 'Clips' : 'Pictures';
 }
 
 /** Tags worked out from the scene, so nobody has to file things by hand. */
 export function autoTags(bundle: SceneBundle): string[] {
   const s = bundle.scene;
-  const tags = [bundle.source.kind === 'procedural' ? 'living scene' : bundle.source.kind === 'video' ? 'clip' : 'picture', s.dither.mode];
+  const tags = [bundle.source.kind === 'generated' ? 'generated scene' : bundle.source.kind === 'procedural' ? 'living scene' : bundle.source.kind === 'video' ? 'clip' : 'picture', s.dither.mode];
   if ((s.treatments ?? []).some((t) => t.enabled)) tags.push('treatment');
   if ((s.living ?? []).some((l) => l.enabled)) tags.push('living');
   if (s.effects.some((e) => e.enabled)) tags.push('effects');

@@ -1,6 +1,6 @@
-import { expect, it } from 'vitest';
-import { EFFECT_CONTRACT } from '../src/gl/contract';
-import { BUILTIN_EFFECTS, buildEffectFragment, guardEffectSource } from '../src/gl/harness';
+import { describe, expect, it } from 'vitest';
+import { EFFECT_CONTRACT, SCENE_CONTRACT } from '../src/gl/contract';
+import { BUILTIN_EFFECTS, buildEffectFragment, buildSceneFragment, guardEffectSource } from '../src/gl/harness';
 import { validateScene, defaultScene } from '../src/scene';
 
 it('rejects while loops, big loops, uniforms, main and directives', () => {
@@ -73,4 +73,27 @@ it('accepts ordinary loops, including negative starts, <= and comments that ment
 });
 it('tells an agent the exact loop form the guard accepts', () => {
   expect(EFFECT_CONTRACT).toContain('for (int i = 0; i < N; i++)');
+});
+
+describe('generated scene code', () => {
+  it('is wrapped with the same helpers as an effect, and its own entry point', () => {
+    const fragment = buildSceneFragment('vec4 scene(vec2 uv) { return vec4(palette(3), 1.0); }');
+    expect(fragment).toContain('uniform float uTime;');
+    expect(fragment).toContain('outColor = scene(vUv);');
+    expect(fragment).not.toContain('effect(vUv');
+  });
+
+  it('is held to the same loop rules, and must define scene()', () => {
+    expect(guardEffectSource('vec4 scene(vec2 uv) { return vec4(1.0); }', 'scene').ok).toBe(true);
+    const wrong = guardEffectSource('vec4 effect(vec2 uv, vec4 src) { return src; }', 'scene');
+    expect(wrong.errors.join(' ')).toMatch(/Must define `vec4 scene\(vec2 uv\)`/);
+    const loop = guardEffectSource('vec4 scene(vec2 uv) { float a = 0.0; while (a < 1.0) { a += 0.1; } return vec4(a); }', 'scene');
+    expect(loop.ok).toBe(false);
+  });
+
+  it('has a contract that tells an agent how to write one', () => {
+    expect(SCENE_CONTRACT).toMatch(/vec4 scene\(vec2 uv\)/);
+    expect(SCENE_CONTRACT).toMatch(/uResolution/);
+    expect(SCENE_CONTRACT).toMatch(/for \(int i = 0; i < N; i\+\+\)/);
+  });
 });

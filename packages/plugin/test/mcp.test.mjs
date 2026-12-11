@@ -19,7 +19,7 @@ test('answers the MCP handshake and lists its tools', async () => {
   assert.equal(init.result.serverInfo.name, 'vibe-curator');
   assert.equal(await mcp.handle({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
   const list = await mcp.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-  assert.deepEqual(list.result.tools.map((t) => t.name), ['create_scene', 'get_scene', 'update_scene', 'add_effect', 'set_music', 'screenshot', 'export_scene', 'save_project', 'list_projects', 'open_project', 'generate_image', 'generate_music', 'direct_scene', 'get_guide']);
+  assert.deepEqual(list.result.tools.map((t) => t.name), ['create_scene', 'create_generated_scene', 'get_scene', 'update_scene', 'add_effect', 'set_music', 'screenshot', 'export_scene', 'save_project', 'list_projects', 'open_project', 'generate_image', 'generate_music', 'direct_scene', 'get_guide']);
   for (const t of list.result.tools) assert.equal(t.inputSchema.type, 'object');
   const unknown = await mcp.handle({ jsonrpc: '2.0', id: 3, method: 'nope' });
   assert.equal(unknown.error.code, -32601);
@@ -136,4 +136,17 @@ test('a missing key reaches the agent as advice, not a crash', async () => {
   const r = await createMcp(bridge).handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'generate_image', arguments: { prompt: 'x' } } });
   assert.equal(r.result.isError, true);
   assert.match(r.result.content[0].text, /under Keys/);
+});
+
+test('create_generated_scene sends the code to the page and passes back a compile failure', async () => {
+  const { bridge, sent } = fake();
+  const mcp = createMcp(bridge);
+  const ok = (await call(mcp, 'create_generated_scene', { name: 'Koi pond', glsl: 'vec4 scene(vec2 uv){ return vec4(1.0); }', params: [{ label: 'Fish', min: 1, max: 9, value: 5 }], look: 'dusk' })).result;
+  assert.match(ok.content[0].text, /Generated scene/);
+  assert.deepEqual(sent.at(-1), { type: 'create_generated', generated: { name: 'Koi pond', glsl: 'vec4 scene(vec2 uv){ return vec4(1.0); }', params: [{ label: 'Fish', min: 1, max: 9, value: 5 }] }, look: 'dusk' });
+  const broken = fake({ create_generated: { ok: false, errors: ['The scene did not compile:\nERROR: 0:1: nope'] } });
+  const bad = (await call(createMcp(broken.bridge), 'create_generated_scene', { name: 'x', glsl: 'nope' })).result;
+  assert.equal(bad.isError, true);
+  assert.match(bad.content[0].text, /ERROR: 0:1: nope/);
+  assert.equal((await call(mcp, 'create_generated_scene', { name: 'x' })).result.isError, true);
 });

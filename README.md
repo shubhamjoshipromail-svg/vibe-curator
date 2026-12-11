@@ -39,7 +39,8 @@ node packages/plugin/bin/vibe-curator.mjs --open
 
 ### 2. With your agent
 
-Your agent gets fourteen tools: create a scene from a file or a built-in, change
+Your agent gets fifteen tools: create a scene from a file or a built-in, write a
+whole animated scene as code from a description, change
 anything about it, add an effect it wrote, attach music, take a screenshot to
 check its own work, save to your library, and export, plus three that make a
 picture, music or a living scene with your own key if you have added one. A browser
@@ -87,6 +88,7 @@ source version 0.2.0; until that version is on the store,
 | **Colour** | Six preset palettes, your own list of 2 to 16 colours, or colours picked from the picture. Colours are matched the way eyes judge them (OKLab). |
 | **Tone** | Brightness and contrast before the dither, for dark pictures. |
 | **Movement** | Gentle drift or flow for stills, shimmering grain, video as a source, and three built-in animated scenes: koi, clouds, a blooming flower. |
+| **Generated scenes** | A whole animated picture drawn live by code, with no photo underneath: koi that bend as they swim, flowers that open and fold, jellyfish, a city in the rain, northern lights, a campfire, a sunset, lanterns over a river. Eight ship in the gallery; your agent writes new ones from a description, and each brings its own sliders. A scene is a few kilobytes of text. |
 | **Feel** | Six controls named for a feeling instead of a number: Mood, Motion, Depth, Glow, Atmosphere, Intensity. |
 | **Treatments** | Motion cells, edge echo and tracked grid redraw the picture from its own movement and edges. |
 | **Living effects** | Rain, flame sway and light flicker on the part of a still you draw a box around. |

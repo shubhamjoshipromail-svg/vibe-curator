@@ -25,6 +25,12 @@ export const TOOLS = [
   { name: 'create_scene',
     description: 'Start a scene and show it in the preview tab (opened in the browser if needed). Give either `path` (an image, a video, or a saved .vibe.json scene file on this machine) or `builtin` (an animated scene that needs no file: living-koi, drifting-cloud or blooming-flower). Returns the scene document. Call get_guide first if you have not seen the looks and fields.',
     inputSchema: obj({ path: { type: 'string', description: 'Absolute path to the file.' }, builtin: { type: 'string', description: 'A built-in animated scene, instead of a file.' }, look: { type: 'string', description: 'Optional starting look id from get_guide, e.g. "bayer-1bit" or "dusk".' } }) },
+  { name: 'create_generated_scene',
+    description: 'Start a scene whose whole picture is drawn by code you write: one GLSL function `vec4 scene(vec2 uv)`. No file is needed. Use this when the person describes something to see (koi in a pond, a flower blooming, rain on a city) rather than giving a picture. Read `generatedSceneContract` in get_guide first: it has the rules and what makes one good. The code is compiled first; on failure you get the compiler log and nothing changes. Sending the same `name` again replaces the code and keeps the look, colours and sound, so refine in place: screenshot, judge it honestly, improve, repeat.',
+    inputSchema: obj({
+      name: { type: 'string', description: 'Short title, e.g. "Koi pond".' }, glsl: { type: 'string', description: 'vec4 scene(vec2 uv) and any helpers.' },
+      params: { type: 'array', description: 'Up to 4 sliders, read in the code as uP0..uP3.', items: obj({ label: { type: 'string' }, min: { type: 'number' }, max: { type: 'number' }, value: { type: 'number' } }, ['label', 'min', 'max', 'value']) },
+      look: { type: 'string', description: 'Optional starting look id from get_guide. Defaults to cinematic (fine grain, the scene\'s own colours). Giving a look starts afresh instead of refining.' } }, ['name', 'glsl']) },
   { name: 'get_scene', description: 'Return the current scene document.', inputSchema: obj({}) },
   { name: 'update_scene',
     description: 'Change the scene with a JSON merge patch: send only the fields to change, e.g. {"dither":{"mode":"atkinson","grid":240},"tone":{"brightness":0.3}}. Arrays replace whole. If anything is out of range nothing changes and every problem is listed.',
@@ -93,6 +99,11 @@ export function createMcp(bridge, { cwd = process.cwd() } = {}) {
       const r = await bridge.send('set_music', { fileUrl: bridge.offerFile(file), name: basename(file) });
       return text(`Music set to ${r.music}. It plays once the person presses Start sound in the tab.`);
     },
+    async create_generated_scene({ name, glsl, params, look }) {
+      if (!String(glsl ?? '').trim()) return failure('Give the scene\'s code in `glsl`: one function `vec4 scene(vec2 uv)`.');
+      const r = await bridge.send('create_generated', { generated: { name: String(name ?? 'Generated scene'), glsl: String(glsl), params: Array.isArray(params) ? params : [] }, ...(look ? { look: String(look) } : {}) });
+      return sceneReply(r, `Generated scene is running. Preview: ${bridge.url}\nTake a screenshot now, and another a few seconds later to judge the movement.`);
+    },
     async save_project({ name, copy }) {
       const r = await bridge.send('save_project', { name, copy: Boolean(copy) });
       return text(`Saved "${r.name}" to the library (id ${r.id}).`);
@@ -140,7 +151,7 @@ export function createMcp(bridge, { cwd = process.cwd() } = {}) {
         case 'initialize':
           return reply({ protocolVersion: msg.params?.protocolVersion ?? '2024-11-05', capabilities: { tools: {} },
             serverInfo: { name: 'vibe-curator', version: '2.0.0' },
-            instructions: 'Turns a picture or clip into a living, dithered scene shown in a local browser tab. Typical loop: get_guide, create_scene, screenshot, then update_scene or add_effect and screenshot again until it matches what was asked, then export_scene or save_project. A scene can also carry treatments, living effects, feel controls and sound: all are fields changed with update_scene.' });
+            instructions: 'Turns a picture or clip into a living, dithered scene shown in a local browser tab. When the person describes something to see instead of giving a file, write it as code with create_generated_scene. Typical loop: get_guide, create_scene or create_generated_scene, screenshot, then update_scene or add_effect and screenshot again until it matches what was asked, then export_scene or save_project. A scene can also carry treatments, living effects, feel controls and sound: all are fields changed with update_scene.' });
         case 'ping': return reply({});
         case 'tools/list': return reply({ tools: TOOLS });
         case 'tools/call': {

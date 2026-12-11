@@ -15,6 +15,8 @@ export interface HomeActions {
   useBuiltin(ref: string): void;
   /** Make a picture from a description, with the person's own key. */
   describePicture(): void;
+  /** Have a whole living scene written as code, with the person's own key. */
+  describeScene(): void;
   galleryThumb(item: GalleryItem): Promise<string>;
   /** Present when a scene is already open in the editor. */
   backToEditor?: () => void;
@@ -91,6 +93,7 @@ export function createHome(host: HTMLElement, getActions: () => HomeActions): Ho
       button('Koi', () => a.useBuiltin('living-koi')),
       button('Clouds', () => a.useBuiltin('drifting-cloud')),
       button('Flower', () => a.useBuiltin('blooming-flower')),
+      button('Describe a living scene…', () => a.describeScene()),
       button('Describe a picture…', () => a.describePicture()),
       ...(a.backToEditor ? [button('Back to the editor', a.backToEditor)] : []),
     ]);

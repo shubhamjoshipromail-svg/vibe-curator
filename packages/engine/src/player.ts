@@ -9,7 +9,7 @@ import type { SourceElement } from './renderer';
 
 export function loadMedia(source: SceneBundle['source']): Promise<SourceElement | null> {
   return new Promise((resolve, reject) => {
-    if (source.kind === 'procedural') { resolve(null); return; }
+    if (source.kind === 'procedural' || source.kind === 'generated') { resolve(null); return; }
     if (source.kind === 'image') {
       const img = new Image();
       img.onload = () => resolve(img);

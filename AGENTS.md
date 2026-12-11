@@ -36,7 +36,8 @@ once; the plugin needs nothing.
 
 ## How a picture gets made
 
-source (image, video or a built-in animated scene) → the stage, only when the
+source (image, video, a built-in animated scene, or a generated scene drawn
+by its own code) → the stage, only when the
 scene has treatments, living effects or a built-in source → cropped to fit,
 tone and feel applied, moved → effects, in order → dither into a small grid of
 `dither.grid` pixels across → enlarged to the canvas with hard edges.
@@ -79,6 +80,18 @@ and a label in the playground's `main.ts`. Check it in the browser.
 
 **Add a gallery scene.** One `make(...)` entry in
 `packages/playground/src/gallery.ts`. A test checks every entry validates.
+
+**Add a generated scene.** A generated scene is a picture drawn entirely by
+code: `source.kind` `generated` plus `generator: { glsl, params }`, where the
+code is one function `vec4 scene(vec2 uv)`. Write it in its own file under
+`packages/playground/src/generated`, export it from `index.ts`, and add one
+`coded(...)` entry to the gallery. The unit test only checks the document;
+whether the code compiles and looks right can only be seen in the browser, so
+open it there. The code goes through the same guard as effects
+(`guardEffectSource(src, 'scene')`), and the rules agents read are
+`SCENE_CONTRACT` in `gl/contract.ts`. The renderer draws it into its own small
+target at about twice the grid, then treats that as the picture, so tone, feel,
+effects and every look apply. Treatments and living effects are refused on one.
 
 **Add an ambience.** Add the kind to `AMBIENCE_KINDS` in `audio-math.ts` and
 `scene.ts`, and its recipe to `audio.ts`. Ambience is synthesised; do not add
@@ -154,7 +167,8 @@ The extension has two separate ways to receive a scene. Do not merge them.
    (raster pictures and plain video only, never SVG; size cap; the engine's
    own `validateScene`), it is stored in the extension's IndexedDB on that
    device, and the engine's player draws it. Nothing is sent anywhere. Built-in
-   animated scenes carry no picture and are accepted too. Music in the file is
+   animated scenes and generated scenes carry no picture and are accepted too.
+   The code in a generated scene is a guarded shader, never script. Music in the file is
    dropped and the player is started with `sound: false`: a new tab is silent.
 
 The extension bundles the engine at build time by importing

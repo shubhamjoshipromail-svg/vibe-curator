@@ -81,12 +81,20 @@ export interface SceneAudio {
 export const DEFAULT_AUDIO: SceneAudio = { ambience: { kind: 'none', gain: 0.4 }, music: { gain: 0.65 }, master: { gain: 0.8 } };
 
 export const PROCEDURAL_SOURCES = ['living-koi', 'drifting-cloud', 'blooming-flower'] as const;
+/** Longest code a generated scene may carry. */
+export const MAX_GENERATOR_CHARS = 40000;
 export const QUALITY_TIERS = ['light', 'balanced', 'full'] as const;
 
 export interface Scene {
   version: 1;
-  /** A picture or clip, or a built-in animated scene (`procedural`, ref one of PROCEDURAL_SOURCES). */
-  source: { kind: 'image' | 'video' | 'procedural'; ref: string };
+  /**
+   * A picture or clip, a built-in animated scene (`procedural`, ref one of
+   * PROCEDURAL_SOURCES), or a picture made entirely by code (`generated`, ref
+   * its name, code in `generator`).
+   */
+  source: { kind: 'image' | 'video' | 'procedural' | 'generated'; ref: string };
+  /** The code of a generated scene: one GLSL function `vec4 scene(vec2 uv)` and up to four sliders, read as uP0..uP3. */
+  generator?: { glsl: string; params: EffectParam[] };
   motion: { kind: 'none' | 'drift' | 'flow'; amount: number; speed: number };
   effects: SceneEffect[];
   dither: { mode: DitherMode; grid: number; strength: number; animate: number; cell: number; angle: number };
@@ -146,10 +154,22 @@ export function validateScene(input: unknown): ValidateResult {
   const source = input.source;
   if (!isObj(source)) errors.push('source must be an object');
   else {
-    oneOf(source.kind, 'source.kind', ['image', 'video', 'procedural']);
+    oneOf(source.kind, 'source.kind', ['image', 'video', 'procedural', 'generated']);
     if (source.kind === 'procedural') oneOf(source.ref, 'source.ref', PROCEDURAL_SOURCES);
     if (typeof source.ref !== 'string') errors.push(`source.ref must be text (got ${show(source.ref)})`);
   }
+
+  const slider = (param: unknown, q: string) => {
+    if (!isObj(param)) { errors.push(`${q} must be an object`); return; }
+    if (typeof param.label !== 'string') errors.push(`${q}.label must be text (got ${show(param.label)})`);
+    const { min, max, value } = param;
+    if (typeof min !== 'number' || typeof max !== 'number' || typeof value !== 'number'
+      || !Number.isFinite(min) || !Number.isFinite(max) || !Number.isFinite(value)) {
+      errors.push(`${q} needs numeric min, max and value`);
+    } else if (min > max || value < min || value > max) {
+      errors.push(`${q}.value must be between its min ${min} and max ${max} (got ${value})`);
+    }
+  };
 
   const motion = input.motion;
   if (!isObj(motion)) errors.push('motion must be an object');
@@ -172,19 +192,28 @@ export function validateScene(input: unknown): ValidateResult {
       num(e.intensity, `${p}.intensity`, 0, 1);
       if (!Array.isArray(e.params)) { errors.push(`${p}.params must be a list`); return; }
       if (e.params.length > 4) errors.push(`${p}.params can hold at most 4 entries (got ${e.params.length})`);
-      e.params.forEach((param: unknown, j: number) => {
-        const q = `${p}.params[${j}]`;
-        if (!isObj(param)) { errors.push(`${q} must be an object`); return; }
-        if (typeof param.label !== 'string') errors.push(`${q}.label must be text (got ${show(param.label)})`);
-        const { min, max, value } = param;
-        if (typeof min !== 'number' || typeof max !== 'number' || typeof value !== 'number'
-          || !Number.isFinite(min) || !Number.isFinite(max) || !Number.isFinite(value)) {
-          errors.push(`${q} needs numeric min, max and value`);
-        } else if (min > max || value < min || value > max) {
-          errors.push(`${q}.value must be between its min ${min} and max ${max} (got ${value})`);
-        }
-      });
+      e.params.forEach((param: unknown, j: number) => slider(param, `${p}.params[${j}]`));
     });
+  }
+
+  const generated = isObj(source) && source.kind === 'generated';
+  const generator = input.generator;
+  if (generated) {
+    if (!isObj(generator)) errors.push('generator must be an object with glsl and params when source.kind is "generated"');
+    else {
+      if (typeof generator.glsl !== 'string') errors.push(`generator.glsl must be text (got ${show(generator.glsl)})`);
+      else if (generator.glsl.length > MAX_GENERATOR_CHARS) errors.push(`generator.glsl can be at most ${MAX_GENERATOR_CHARS} characters (got ${generator.glsl.length})`);
+      if (!Array.isArray(generator.params)) errors.push('generator.params must be a list');
+      else {
+        if (generator.params.length > 4) errors.push(`generator.params can hold at most 4 entries (got ${generator.params.length})`);
+        generator.params.forEach((param: unknown, j: number) => slider(param, `generator.params[${j}]`));
+      }
+    }
+    const on = (v: unknown) => Array.isArray(v) && v.some((x) => isObj(x) && x.enabled === true);
+    if (on(input.treatments)) errors.push('treatments need a picture, clip or built-in scene; a generated scene draws its own movement');
+    if (on(input.living)) errors.push('living effects need a picture, clip or built-in scene; a generated scene draws its own movement');
+  } else if (generator !== undefined) {
+    errors.push('generator is only used when source.kind is "generated"');
   }
 
   const dither = input.dither;

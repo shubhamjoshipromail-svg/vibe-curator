@@ -14,7 +14,7 @@ export interface SceneBundle {
   version: 1;
   scene: Scene;
   /** The picture or clip, inline. A built-in animated scene carries none. */
-  source: { kind: 'image' | 'video'; dataUrl: string } | { kind: 'procedural' };
+  source: { kind: 'image' | 'video'; dataUrl: string } | { kind: 'procedural' } | { kind: 'generated' };
   /** An optional looping music track, inline. */
   music?: { name: string; dataUrl: string };
   /** What a library shows for this scene. */

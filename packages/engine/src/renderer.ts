@@ -13,7 +13,7 @@ import { bayerMatrix, frameOffset, patternShift } from './dither/threshold';
 import { applyToneToRaster, isNeutral, toneFactors } from './tone';
 import { effectScale, effectiveMotion, gradeFactors } from './feel';
 import type { AudioLevels } from './audio-math';
-import { HARNESS_LINE_OFFSET, buildEffectFragment, guardEffectSource } from './gl/harness';
+import { HARNESS_LINE_OFFSET, buildEffectFragment, buildSceneFragment, guardEffectSource } from './gl/harness';
 import { compileFragment, linkProgram, type Program } from './gl/program';
 import { BLIT_FRAGMENT, DITHER_FRAGMENT, SOURCE_FRAGMENT, VERTEX } from './gl/shaders';
 import { rampOf8, resolvePalette, type Raster } from './palette';
@@ -39,6 +39,8 @@ export interface Renderer {
   setSource(el: SourceElement): void;
   setScene(scene: Scene): { ok: true } | { ok: false; errors: string[] };
   checkEffect(glsl: string): { ok: boolean; log: string };
+  /** Compile the code of a generated scene without using it. */
+  checkGenerator(glsl: string): { ok: boolean; log: string };
   /** Draws a frame. Returns false when nothing changed since the last one and the draw was skipped. */
   render(timeSeconds: number): boolean;
   /** The dithered picture at grid resolution, rows top to bottom. */
@@ -141,6 +143,9 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   let ping: Target | null = null;
   let pong: Target | null = null;
   let grid: Target | null = null;
+  // Where a generated scene draws itself, and which code the picture in it came from.
+  let gen: Target | null = null;
+  let genFor: string | null = null;
   let maxTexture = MAX_SOURCE_SIDE;
 
   function makeTexture(filter: number): WebGLTexture {
@@ -202,7 +207,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       'bayer8': makePattern(ranks(8), 8, 64),
       'blue-noise': makePattern(BLUE_NOISE_64, 64, 256),
     };
-    ping = pong = grid = null;
+    ping = pong = grid = gen = null;
+    genFor = null;
     sourceReady = false;
     rendered = false;
     lastFrameKey = null;
@@ -245,6 +251,21 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
 
   /** A small copy of the source, for picking an automatic palette. */
   function sourceRaster(maxWidth: number): Raster | undefined {
+    if (scene.source.kind === 'generated') {
+      // The picture is whatever the code last drew. Shrink it by skipping pixels.
+      if (!gen || genFor !== scene.generator?.glsl) return undefined;
+      const full = readTarget(gen);
+      const width = Math.min(maxWidth, full.width), height = Math.max(1, Math.round((full.height * width) / full.width));
+      const data = new Uint8ClampedArray(width * height * 4);
+      for (let y = 0; y < height; y++) {
+        const sy = Math.min(full.height - 1, Math.floor((y * full.height) / height));
+        for (let x = 0; x < width; x++) {
+          const sx = Math.min(full.width - 1, Math.floor((x * full.width) / width));
+          data.set(full.data.subarray((sy * full.width + sx) * 4, (sy * full.width + sx) * 4 + 4), (y * width + x) * 4);
+        }
+      }
+      return { width, height, data };
+    }
     if (!source) return undefined;
     const dims = sourceDims(source);
     if (!dims.width || !dims.height) return undefined;
@@ -268,7 +289,8 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       return;
     }
     const tone = scene.tone ?? { brightness: 0, contrast: 0 };
-    const key = `${sourceVersion}:${scene.palette.count}:${tone.brightness}:${tone.contrast}`;
+    const of = scene.source.kind === 'generated' ? `g${scene.generator?.glsl ?? ''}` : sourceVersion;
+    const key = `${of}:${scene.palette.count}:${tone.brightness}:${tone.contrast}`;
     if (key === autoPaletteKey) return;
     const raw = sourceRaster(128);
     // Pick colours from the picture as it will be shown, tone included.
@@ -278,17 +300,18 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     sceneVersion++;
   }
 
-  function effectProgram(glsl: string): { program?: Program; log: string } {
-    const cached = effectPrograms.get(glsl);
+  function effectProgram(glsl: string, entry: 'effect' | 'scene' = 'effect'): { program?: Program; log: string } {
+    const cacheKey = entry === 'scene' ? `scene\n${glsl}` : glsl;
+    const cached = effectPrograms.get(cacheKey);
     if (cached) return { program: cached, log: '' };
-    const guard = guardEffectSource(glsl);
+    const guard = guardEffectSource(glsl, entry);
     if (!guard.ok) return { log: guard.errors.join('\n') };
-    const fragment = buildEffectFragment(glsl);
+    const fragment = entry === 'scene' ? buildSceneFragment(glsl) : buildEffectFragment(glsl);
     const check = compileFragment(gl, fragment);
     if (!check.ok) return { log: rebaseLog(check.log) };
     try {
       const program = linkProgram(gl, VERTEX, fragment);
-      effectPrograms.set(glsl, program);
+      effectPrograms.set(cacheKey, program);
       return { program, log: '' };
     } catch (err) {
       return { log: err instanceof Error ? err.message : String(err) };
@@ -397,7 +420,9 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
   function render(time: number): boolean {
     if (lost || !canvas.width || !canvas.height) return false;
     // A staged canvas is redrawn by its owner at any time, so it is read afresh like video.
-    if (sourceIsVideo || staged || !sourceReady) {
+    const generated = scene.source.kind === 'generated' ? effectProgram(scene.generator?.glsl ?? '', 'scene').program : undefined;
+    if (scene.source.kind === 'generated' && !generated) return false;
+    if (!generated && (sourceIsVideo || staged || !sourceReady)) {
       const fresh = uploadSource();
       if (!fresh && !sourceReady) return false; // nothing to show yet; keep whatever is on screen
     }
@@ -408,7 +433,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     // core to redraw the same frame sixty times a second.
     const d = scene.dither;
     const usesPattern = d.mode !== 'none' && d.mode !== 'floyd-steinberg' && d.mode !== 'atkinson';
-    const moving = sourceIsVideo || staged || effectiveMotion(scene).kind !== 'none' || scene.effects.some((e) => e.enabled);
+    const moving = Boolean(generated) || sourceIsVideo || staged || effectiveMotion(scene).kind !== 'none' || scene.effects.some((e) => e.enabled);
     const frameKey = moving
       ? null
       : `${sceneVersion}|${sourceVersion}|${canvas.width}x${canvas.height}|${usesPattern ? frameOffset(time, d.animate) : 0}`;
@@ -418,8 +443,22 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     gl.bindVertexArray(vao);
     gl.disable(gl.BLEND);
 
+    // 0. A generated scene draws its own picture first. The dither will shrink it to the grid
+    // anyway, so it is drawn at about twice the grid, not at the size of the screen: that is
+    // what lets heavy code run all day on a laptop.
+    if (generated) {
+      const width = Math.min(canvas.width, Math.max(grid!.width * 2, 480));
+      const height = Math.max(1, Math.round((width * canvas.height) / canvas.width));
+      if (!gen || gen.width !== width || gen.height !== height) { freeTarget(gen); gen = makeTarget(width, height, gl.LINEAR); }
+      runEffect({ name: scene.source.ref, glsl: '', params: scene.generator!.params, intensity: 1, enabled: true }, generated, { texture: sourceTexture } as Target, gen, time);
+      genFor = scene.generator!.glsl;
+      // Colours picked from the picture need it drawn first, or the first frame comes out in a stand-in palette.
+      if (scene.palette.kind === 'auto' && autoPaletteKey === null) refreshPalette();
+      sourceSize = { width, height };
+    }
+
     // 1. Source, cover-fitted, with motion.
-    bind(sourceProgram, sourceTexture);
+    bind(sourceProgram, generated ? gen!.texture : sourceTexture);
     const su = sourceProgram.uniforms;
     const canvasAspect = canvas.width / canvas.height;
     const sourceAspect = sourceSize.width / sourceSize.height;
@@ -492,6 +531,10 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
           const { program, log } = effectProgram(effect.glsl);
           if (!program) errors.push(`effects[${i}]: ${log}`);
         });
+        if (checked.scene.source.kind === 'generated') {
+          const { program, log } = effectProgram(checked.scene.generator!.glsl, 'scene');
+          if (!program) errors.push(`generator: ${log}`);
+        }
         if (errors.length) return { ok: false, errors };
       }
       scene = structuredClone(checked.scene);
@@ -503,6 +546,12 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     checkEffect(glsl) {
       if (lost) return { ok: false, log: MESSAGES['context-lost'] };
       const { program, log } = effectProgram(glsl);
+      return { ok: Boolean(program), log };
+    },
+
+    checkGenerator(glsl) {
+      if (lost) return { ok: false, log: MESSAGES['context-lost'] };
+      const { program, log } = effectProgram(glsl, 'scene');
       return { ok: Boolean(program), log };
     },
 

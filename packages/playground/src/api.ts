@@ -20,6 +20,10 @@ export interface PageApi {
   saveProject(name?: string, asCopy?: boolean): Promise<{ id: string; name: string }>;
   listProjects(): Promise<Array<{ id: string; name: string; tags: string[]; folder?: string }>>;
   openProject(id: string): Promise<SceneResult>;
+  /** Open a picture made entirely by code. Compiled first; a scene of the same name is refined in place. */
+  createGenerated(generated: unknown, lookId?: string): SceneResult;
+  /** Have the person's own text model write a whole generated scene from a description. */
+  generateScene(prompt: string): Promise<{ name: string; notes: string; attempts: number }>;
   /** What the person's own keys allow, if they have added any. Null means that kind of generation is not set up. */
   aiAvailable(): { text: string | null; image: string | null; music: string | null };
   /** Make a picture from a description with the person's own key and open it as a new scene. */

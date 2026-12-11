@@ -4,7 +4,7 @@
  * log goes back to the model for another try. This is the original studio's
  * GEN-EFFECT, run on the person's own key.
  */
-import { EFFECT_CONTRACT, type SceneEffect } from '@vibe-curator/engine';
+import { EFFECT_CONTRACT, SCENE_CONTRACT, type Scene, type SceneEffect } from '@vibe-curator/engine';
 import { extractJson } from './json';
 
 export const EFFECT_SCHEMA = {
@@ -78,4 +78,30 @@ export async function createEffect(req: EffectRequest, deps: EffectDeps): Promis
     failed = { glsl: parsed.effect.glsl, error: checked.log };
   }
   throw new Error(`The model could not write an effect that compiles in three tries. The last complaint was:\n${failed?.error ?? ''}`);
+}
+
+export interface GeneratedRequest {
+  prompt: string;
+  /** A generated scene to change instead of writing a new one. */
+  previous?: { name: string; glsl: string; params: SceneEffect['params'] };
+}
+export interface GeneratedResult { name: string; generator: NonNullable<Scene['generator']>; notes: string; attempts: number }
+
+/** Write a whole animated picture as code: the same compile-and-retry loop, against the scene contract. */
+export async function createGeneratedScene(req: GeneratedRequest, deps: EffectDeps): Promise<GeneratedResult> {
+  const base = req.previous
+    ? `Change this existing scene as asked: ${req.prompt}\n\nThe scene now:\n\n${req.previous.glsl}\n\nIts sliders, in uP0..uP3 order: ${JSON.stringify(req.previous.params)}\n\nReturn the whole corrected code, not a diff.`
+    : `Scene requested: ${req.prompt}`;
+  let failed: { glsl: string; error: string } | undefined;
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    deps.onAttempt?.(attempt);
+    const user = failed
+      ? `${base}\n\nYour previous attempt was rejected. Here it is:\n\n${failed.glsl}\n\nIt failed with:\n\n${failed.error}\n\nLine numbers refer to your code, not the harness. Fix the cause and return the whole corrected code.`
+      : base;
+    const { effect, notes } = parse(await deps.ask(SCENE_CONTRACT, user), req.previous?.name);
+    const checked = deps.check(effect.glsl);
+    if (checked.ok) return { name: effect.name, generator: { glsl: effect.glsl, params: effect.params }, notes, attempts: attempt };
+    failed = { glsl: effect.glsl, error: checked.log };
+  }
+  throw new Error(`The model could not write a scene that compiles in three tries. The last complaint was:\n${failed?.error ?? ''}`);
 }

@@ -13,7 +13,7 @@ export interface SceneFile {
   version: 1;
   scene: Scene;
   /** A built-in animated scene paints itself and carries no picture. */
-  source: { kind: 'image' | 'video'; dataUrl: string } | { kind: 'procedural' };
+  source: { kind: 'image' | 'video'; dataUrl: string } | { kind: 'procedural' } | { kind: 'generated' };
 }
 
 /** About 48 MB of text: room for a short clip, small enough to store and reopen quickly. */
@@ -37,8 +37,9 @@ export function checkSceneFile(text: string): SceneFileResult {
   if (!scene.ok) return { ok: false, error: `The scene in this file has problems: ${scene.errors.join('; ')}` };
   const mismatch = { ok: false as const, error: 'The picture inside that scene file is not a kind this page can show.' };
   // Sound is left out on purpose: a new tab should be silent, and music can be large.
-  if (source.kind === 'procedural') {
-    return scene.scene.source.kind === 'procedural' ? { ok: true, bundle: { version: 1, scene: scene.scene, source: { kind: 'procedural' } } } : mismatch;
+  // Built-in and code-drawn scenes carry no picture. Code in a scene is a guarded shader, never script.
+  if (source.kind === 'procedural' || source.kind === 'generated') {
+    return scene.scene.source.kind === source.kind ? { ok: true, bundle: { version: 1, scene: scene.scene, source: { kind: source.kind } } } : mismatch;
   }
   if ((source.kind !== 'image' && source.kind !== 'video') || scene.scene.source.kind !== source.kind
     || typeof source.dataUrl !== 'string' || !MEDIA.test(source.dataUrl) || !source.dataUrl.startsWith(`data:${source.kind}/`)) {

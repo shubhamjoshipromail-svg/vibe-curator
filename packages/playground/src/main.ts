@@ -1,5 +1,5 @@
 import {
-  AMBIENCE_KINDS, BUILTIN_EFFECTS, DEFAULT_AUDIO, DEFAULT_FEEL, DITHER_MODES, EFFECT_CONTRACT, FEEL_KEYS, FRAME_RATE, LIVING_KINDS,
+  AMBIENCE_KINDS, BUILTIN_EFFECTS, DEFAULT_AUDIO, DEFAULT_FEEL, DITHER_MODES, EFFECT_CONTRACT, SCENE_CONTRACT, FEEL_KEYS, FRAME_RATE, LIVING_KINDS,
   PRESET_PALETTES, PROCEDURAL_SOURCES, TREATMENT_KINDS, buildHtml, createRuntime, defaultScene, loopSeconds, mergePatch,
   recordVideo, renderGif, runSelfTest, validateScene,
   type DitherMode, type LivingEffect, type Runtime, type Scene, type SceneBundle, type SceneEffect, type Treatment, rgbToHex,
@@ -132,7 +132,7 @@ function studio() {
   let name = 'Untitled scene';
   let dirty = false;
   let drawRegionFor: number | null = null;
-  const openSections = new Set<string>(['Look', 'Feel']);
+  const openSections = new Set<string>(['This scene', 'Look', 'Feel']);
   const agentStatus = el('p', { class: 'agent-status' });
   // Eight bars that move with the sound, so it is plain when effects have something to react to.
   const meter = el('div', { class: 'meter' }, Array.from({ length: 8 }, () => el('span')));
@@ -254,12 +254,13 @@ function studio() {
       paletteFields.push(el('label', { class: 'field' }, [el('span', { class: 'field-head' }, ['2 to 16 colours, like #1a2b3c']), input]));
     }
 
-    const motionFields: Node[] = scene.source.kind === 'procedural'
+    const selfMoving = scene.source.kind === 'procedural' || scene.source.kind === 'generated';
+    const motionFields: Node[] = selfMoving
       ? [el('p', { class: 'sub', textContent: 'This scene moves by itself.' })]
       : [select('Movement', [
         { value: 'none', label: 'Still' }, { value: 'drift', label: 'Drift' }, { value: 'flow', label: 'Flow' },
       ], m.kind, (v) => change((s) => { s.motion.kind = v as Scene['motion']['kind']; }, true))];
-    if (m.kind !== 'none' && scene.source.kind !== 'procedural') {
+    if (m.kind !== 'none' && !selfMoving) {
       motionFields.push(
         slider('Amount', { min: 0, max: 0.2, step: 0.005, value: m.amount, format: (v) => v.toFixed(3) }, (v) => change((s) => { s.motion.amount = v; })),
         unit('Speed', m.speed, (s, v) => { s.motion.speed = v; }, 0, 4, 0.05),
@@ -409,7 +410,16 @@ function studio() {
       catch (err) { say(err instanceof Error ? err.message : String(err)); }
     });
 
+    const gen = scene.source.kind === 'generated' ? scene.generator : undefined;
+    const copyCode: HTMLButtonElement = button('Copy its code', () => copy(copyCode, gen?.glsl ?? ''));
+    const generatedFields: Node[] = gen ? [
+      el('p', { class: 'sub', textContent: 'This whole picture is drawn by code, live. These are the controls its author gave it.' }),
+      ...gen.params.map((p, j) => slider(p.label, { min: p.min, max: p.max, step: (p.max - p.min) / 200, value: p.value, format: num }, (v) => change((s) => { s.generator!.params[j].value = v; }))),
+      copyCode,
+    ] : [];
+
     const sections: Array<[string, Node[], string?]> = [
+      ...(gen ? [['This scene', generatedFields, 'made by code'] as [string, Node[], string]] : []),
       ['Look', [looks]],
       ['Create with AI', ai.section(), ai.available().text || ai.available().image || ai.available().music ? 'ready' : 'optional'],
       ['Feel', feelFields, feel ? 'on' : ''],
@@ -500,7 +510,8 @@ function studio() {
     const bundle: SceneBundle = {
       version: 1,
       scene: structuredClone(scene),
-      source: scene.source.kind === 'procedural' || !held ? { kind: 'procedural' } : { kind: held.kind, dataUrl: await blobToDataUrl(held.blob) },
+      source: scene.source.kind === 'generated' ? { kind: 'generated' }
+        : scene.source.kind === 'procedural' || !held ? { kind: 'procedural' } : { kind: held.kind, dataUrl: await blobToDataUrl(held.blob) },
       meta: { name },
     };
     if (bundle.source.kind === 'procedural' && scene.source.kind !== 'procedural') throw new Error('There is no picture yet. Create a scene first.');
@@ -552,15 +563,40 @@ function studio() {
       return finish(ok);
     },
 
+    createGenerated(input, lookId) {
+      const g = (input ?? {}) as { name?: unknown; glsl?: unknown; params?: unknown };
+      const glsl = String(g.glsl ?? '');
+      const compiled = runtime.renderer.checkGenerator(glsl);
+      if (!compiled.ok) return refused([`The scene did not compile:\n${compiled.log}`]);
+      const title = String(g.name ?? '').trim() || 'Generated scene';
+      const ref = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'generated-scene';
+      const generator = { glsl, params: (Array.isArray(g.params) ? g.params : []) as NonNullable<Scene['generator']>['params'] };
+      // Sending a scene of the same name again refines it: the look, colours and sound stay as they are.
+      if (hasSource && scene.source.kind === 'generated' && scene.source.ref === ref && !lookId) return api.setScene({ ...scene, generator });
+      const look = LOOKS.find((l) => l.id === (lookId ?? 'cinematic'));
+      if (!look) return refused([`There is no look called "${lookId}". Use one of: ${LOOKS.map((l) => l.id).join(', ')}.`]);
+      const next = look.apply(withBuiltins({ ...defaultScene({ kind: 'generated', ref }), generator }));
+      const checked = validateScene(next);
+      if (!checked.ok) return checked;
+      slot.begin();
+      runtime.setMedia(null);
+      fresh(title);
+      activeLook = look.id;
+      const ok = apply(next);
+      if (ok) shown();
+      return finish(ok);
+    },
+
     async openBundle(input) {
       const bundle = input as SceneBundle;
       if (!bundle || bundle.version !== 1 || !bundle.scene || !bundle.source
-        || (bundle.source.kind !== 'procedural' && typeof bundle.source.dataUrl !== 'string')) {
+        || (bundle.source.kind !== 'procedural' && bundle.source.kind !== 'generated' && typeof bundle.source.dataUrl !== 'string')) {
         return refused(['That file is not a Vibe Curator scene file.']);
       }
       const checked = validateScene(bundle.scene);
       if (!checked.ok) return checked;
-      if (bundle.source.kind === 'procedural') {
+      if (bundle.source.kind === 'procedural' || bundle.source.kind === 'generated') {
+        if (bundle.source.kind !== checked.scene.source.kind) return refused(['That scene file does not match its own picture.']);
         slot.begin();
         runtime.setMedia(null);
       } else {
@@ -673,6 +709,7 @@ function studio() {
 
     aiAvailable: () => ai.available(),
     generateImage: (prompt, style) => ai.generateImage(prompt, style),
+    generateScene: (prompt) => ai.generateScene(prompt).then((r) => ({ name: r.name, notes: r.notes, attempts: r.attempts })),
     generateMusic: (prompt) => ai.generateMusic(prompt),
     directScene: (hint) => ai.directScene(hint),
 
@@ -689,6 +726,7 @@ function studio() {
         ambience: AMBIENCE_KINDS,
         loopSeconds: loopSeconds(scene),
         effectContract: EFFECT_CONTRACT,
+        generatedSceneContract: SCENE_CONTRACT,
         sceneFields: {
           'motion.kind': 'none | drift | flow', 'motion.amount': '0 to 0.2', 'motion.speed': '0 to 4',
           'dither.grid': 'whole number 16 to 1024 (pixels across)', 'dither.strength': '0 to 1', 'dither.animate': '0 to 1',
@@ -700,6 +738,7 @@ function studio() {
           'living[]': '{kind, enabled, region:{x,y,width,height} as 0-1 fractions of the picture from its top left, mask?:[{x,y}] 3-64 points, intensity 0-1, speed 0-4, color?}; at most 8. Look at a screenshot to place the region',
           'audio': '{ambience:{kind,gain 0-1}, music:{gain 0-1}, master:{gain 0-1}}. Sound only plays after the person presses Start sound',
           'quality': 'light | balanced | full',
+          'generator': '{glsl, params:[{label,min,max,value}] up to 4}: the code of a generated scene. Present only when source.kind is "generated"; change it with create_generated_scene, or patch generator.params to move a slider',
           'effects[]': '{name, glsl, params:[{label,min,max,value}] up to 4, intensity 0 to 1, enabled}; at most 16',
         },
       };
@@ -744,7 +783,7 @@ function studio() {
     return {
       version: 1,
       scene: structuredClone(item.scene),
-      source: item.source === 'procedural' ? { kind: 'procedural' } : { kind: 'image', dataUrl: await blobToDataUrl(await getSample()) },
+      source: item.scene.source.kind === 'generated' ? { kind: 'generated' } : item.source === 'procedural' ? { kind: 'procedural' } : { kind: 'image', dataUrl: await blobToDataUrl(await getSample()) },
       meta: { name: item.name, description: item.description },
     };
   }
@@ -874,6 +913,8 @@ function studio() {
   };
   const ai: Ai = createAi({
     checkEffect: (glsl) => runtime.renderer.checkEffect(glsl),
+    checkGenerator: (glsl) => runtime.renderer.checkGenerator(glsl),
+    openGenerated: (g) => api.createGenerated(g),
     addEffect: (effect) => api.addEffect(effect),
     scene: () => (hasSource ? scene : null),
     paletteHex: () => runtime.renderer.palette().map(rgbToHex),
@@ -901,6 +942,7 @@ function studio() {
     useSample: () => void useSample(),
     useBuiltin: (ref) => void guarded(() => api.openBuiltin(ref)),
     describePicture: () => ai.openPicture(),
+    describeScene: () => ai.openScene(),
     galleryThumb,
     backToEditor: hasSource ? () => setView('edit') : undefined,
   }));

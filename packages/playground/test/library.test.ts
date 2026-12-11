@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { defaultScene, validateScene, type SceneBundle } from '@vibe-curator/engine';
 import { autoTags, filterProjects, shelfOf, uniqueName, type Project } from '../src/library';
 import { GALLERY } from '../src/gallery';
@@ -65,4 +65,12 @@ it('has the original starting looks, and a look can switch on the effect it need
   const back = LOOKS.find((l) => l.id === 'bayer-1bit')!.apply(text);
   expect(back.effects.find((e) => e.name === 'text mosaic')!.enabled).toBe(false);
   expect(validateScene(text).ok).toBe(true);
+});
+
+describe('generated scenes in the library', () => {
+  const bundle = { version: 1 as const, scene: { ...defaultScene({ kind: 'generated', ref: 'pond' }), generator: { glsl: 'vec4 scene(vec2 uv){ return vec4(1.0); }', params: [] } }, source: { kind: 'generated' as const } };
+  it('sit with the living scenes and are tagged as made by code', () => {
+    expect(shelfOf(bundle)).toBe('Living scenes');
+    expect(autoTags(bundle)).toContain('generated scene');
+  });
 });

@@ -25,6 +25,7 @@ Claude Code:
 |---|---|
 | `get_guide` | Lists looks, dither modes, palettes, field ranges and the effect contract |
 | `create_scene` | Starts a scene from an image, video, `.vibe.json` or a built-in animated scene, and opens the preview tab |
+| `create_generated_scene` | Starts a scene whose whole picture is code the agent wrote, compiled first; sending the same name again refines it |
 | `get_scene` | Returns the scene document |
 | `update_scene` | Changes the scene with a partial document: look, tone, feel, treatments, living effects, sound |
 | `add_effect` | Compiles and adds a shader effect the agent wrote |
