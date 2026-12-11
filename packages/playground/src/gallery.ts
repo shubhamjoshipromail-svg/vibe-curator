@@ -54,6 +54,14 @@ export const GALLERY: GalleryItem[] = [
   coded('aurora-lake', 'Northern lights over mountains and a still lake.', coded_.aurora, 'cinematic', (s) => { s.audio = sound('wind'); }),
   coded('campfire', 'A campfire under the stars, with sparks and the sound of the fire.', coded_.campfire, 'cinematic', (s) => { s.audio = sound('fire'); }),
   coded('sunset-swell', 'A striped sun setting over the sea in eight dusk colours.', coded_.sunset, 'dusk', (s) => { s.audio = sound('water'); }),
+  coded('balloons', "Hot air balloons rising over rolling hills at sunrise.", coded_.balloons, 'cinematic', (s) => { s.audio = sound('wind'); }),
+  coded('cat', "A cat asleep on a windowsill while it rains on the city outside.", coded_.cat, 'cinematic', (s) => { s.audio = sound('rain'); }),
+  coded('desert-road', "A road through the desert at dusk, a storm far off on the horizon.", coded_.desertRoad, 'cinematic', (s) => { s.audio = sound('wind'); }),
+  coded('orbit', "A space station over the Earth as the sun comes up over its edge.", coded_.orbit, 'cinematic', (s) => { s.audio = sound('room'); }),
+  coded('viaduct', "A steam train crossing a stone viaduct in the mountains.", coded_.viaduct, 'cinematic', (s) => { s.audio = sound('wind'); }),
+  coded('windmill', "A windmill turning over a field of swaying wheat.", coded_.windmill, 'cinematic', (s) => { s.audio = sound('wind'); }),
+  coded('fireflies', "Fireflies over a pond at night, reeds and a full moon.", coded_.fireflies, 'cinematic', (s) => { s.audio = sound('water'); }),
+  coded('galleon', "An old sailing ship on heavy seas under a stormy sky.", coded_.galleon, 'cinematic', (s) => { s.audio = sound('rain'); }),
   coded('lantern-river', 'Paper lanterns rising over a river at night.', coded_.lanterns, 'cinematic', (s) => { s.audio = sound('wind'); }),
   make('koi-dusk', 'Koi pond at dusk', 'Two koi circling in eight dusk colours, with water sound.', koi, 'dusk', (s) => {
     s.audio = sound('water');

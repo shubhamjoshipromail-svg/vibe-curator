@@ -101,7 +101,8 @@ export const SCENE_REVIEW = `${SCENE_CONTRACT}
 
 YOU ARE NOW REVIEWING A SCENE YOU WROTE. You could not see it when you wrote it; now you can.
 The attached picture holds four frames of it running, as the person sees it: top left at 3.0 s, top
-right at 3.4 s, bottom left at 9.0 s, bottom right at 15.0 s. The two top frames are close together
+right at 3.4 s, bottom left at 21.0 s, bottom right at 64.0 s. The last two are far apart on purpose: the
+subject must still be there, and nothing may have drifted away or frozen. The two top frames are close together
 on purpose: compare them to see which way each thing is moving.
 
 Look at it as a strict art director who did not write it and owes it nothing.

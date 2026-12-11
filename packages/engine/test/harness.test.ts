@@ -113,7 +113,7 @@ describe('what the scene contract teaches', () => {
     expect(SCENE_CONTRACT).toMatch(/p\.y is UP/);
   });
   it('carries the physical checks, which are also exported for a reviewer', () => {
-    for (const rule of [/falls? DOWN/i, /mirror/i, /in front of the water/i, /one light/i]) {
+    for (const rule of [/falls? DOWN/i, /mirror/i, /in front of the water/i, /one light/i, /The subject stays/]) {
       expect(SCENE_CHECKLIST).toMatch(rule);
       expect(SCENE_CONTRACT).toContain(SCENE_CHECKLIST);
     }

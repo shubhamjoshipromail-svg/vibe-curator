@@ -128,9 +128,8 @@ fills the frame. Scenes written blind get these wrong; looking is what fixes
 them.
 
 If it does not compile you get the compiler's log with line numbers in your
-own code. The eight scenes in the page's gallery (Koi pond, Night garden, Deep
-drift, Rain over the city, Aurora lake, Campfire, Sunset swell, Lantern river)
-are written this way; open one and press "Copy its code" to read a worked
+own code. The generated scenes in the page's gallery (Koi pond, Balloon festival,
+Windmill in the wheat, Firefly pond and a dozen more) are written this way; open one and press "Copy its code" to read a worked
 example.
 
 Treatments and living effects need a picture, so they are refused on a

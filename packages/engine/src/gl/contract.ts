@@ -94,6 +94,9 @@ export const SCENE_CHECKLIST: string = [
   "  faster and darker or sharper. Nothing changes size while crossing unless it comes nearer.",
   "- Edges. Anything that travels enters and leaves outside the picture and wraps where nobody can",
   "  see. Nothing pops into view, and no seam or straight cut line shows where two parts meet.",
+  "- The subject stays. Whatever the person asked for is in the picture at every moment, for hours.",
+  "  If it travels, have it circle, turn back, or be followed by the next one before it has gone;",
+  "  a train, whale or bird that crosses and leaves an empty scene for half a minute is a fault.",
   "- Fill the frame. The subject takes a third of the picture or more, no large area is flat and",
   "  empty, and it is never so dark that the subject is lost. Night scenes still need light.",
 ].join('\n');

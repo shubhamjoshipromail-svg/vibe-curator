@@ -85,7 +85,10 @@ and a label in the playground's `main.ts`. Check it in the browser.
 code: `source.kind` `generated` plus `generator: { glsl, params }`, where the
 code is one function `vec4 scene(vec2 uv)`. Write it in its own file under
 `packages/playground/src/generated`, export it from `index.ts`, and add one
-`coded(...)` entry to the gallery. The unit test only checks the document;
+`coded(...)` entry to the gallery. The files under `generated/described` were
+written by a model from the sentence in their `prompt` field and are kept
+unedited: they are templates, and a record of what the pipeline produces, so
+improve the pipeline and regenerate them instead of hand-fixing one. The unit test only checks the document;
 whether the code compiles and looks right can only be seen in the browser, so
 open it there. The code goes through the same guard as effects
 (`guardEffectSource(src, 'scene')`), and the rules agents read are

@@ -891,7 +891,7 @@ function studio() {
 
   /** Four frames of a generated scene as people see it, in one picture, for a model to look at. */
   function lookAtGenerated(generator: NonNullable<Scene['generator']>): Promise<{ image: { mime: string; base64: string }; notes: string }> {
-    const W = 640, H = 360, TIMES = [3.0, 3.4, 9.0, 15.0];
+    const W = 640, H = 360, TIMES = [3.0, 3.4, 21.0, 64.0];
     const job = thumbQueue.then(async () => {
       thumbRuntime ??= createRuntime(el('canvas', { width: 480, height: 270 }));
       const rt = thumbRuntime;
