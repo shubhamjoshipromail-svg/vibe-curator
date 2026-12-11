@@ -8,3 +8,6 @@ export * from './gl/contract';
 export * from './gl/harness';
 export * from './renderer';
 export * from './selftest';
+export * from './tone';
+export * from './export';
+export * from './player';

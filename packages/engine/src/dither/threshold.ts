@@ -49,23 +49,34 @@ export function spotArea(d: number): number {
   return Math.min(0.9999, area);
 }
 
+/**
+ * Where the animated pattern sits for a frame count: a tile shift for Bayer and
+ * blue noise (every tile size divides 64) and a sideways shift, in cells, for
+ * halftone. Wrapped so hours of running, or a caller passing clock time, can
+ * neither overflow an integer nor wear away float precision.
+ */
+export function patternShift(frame: number): { x: number; y: number; cells: number } {
+  const wrap = (v: number, m: number) => ((v % m) + m) % m;
+  return { x: wrap(7 * wrap(frame, 64), 64), y: wrap(13 * wrap(frame, 64), 64), cells: 0.37 * wrap(frame, 4096) };
+}
+
 export function makeThreshold(d: Scene['dither'], time: number): (x: number, y: number) => number {
-  const f = frameOffset(time, d.animate);
+  const shiftBy = patternShift(frameOffset(time, d.animate));
 
   if (d.mode === 'bayer2' || d.mode === 'bayer4' || d.mode === 'bayer8') {
     const n = d.mode === 'bayer2' ? 2 : d.mode === 'bayer4' ? 4 : 8;
     const m = bayerMatrix(n);
-    return (x, y) => m[((y + 13 * f) % n) * n + ((x + 7 * f) % n)];
+    return (x, y) => m[((y + shiftBy.y) % n) * n + ((x + shiftBy.x) % n)];
   }
 
   if (d.mode === 'blue-noise') {
-    return (x, y) => (BLUE_NOISE_64[((y + 13 * f) % 64) * 64 + ((x + 7 * f) % 64)] + 0.5) / 256;
+    return (x, y) => (BLUE_NOISE_64[((y + shiftBy.y) % 64) * 64 + ((x + shiftBy.x) % 64)] + 0.5) / 256;
   }
 
   if (d.mode === 'halftone') {
     const a = (d.angle * Math.PI) / 180;
     const cos = Math.cos(a), sin = Math.sin(a);
-    const shift = 0.37 * f * d.cell;
+    const shift = shiftBy.cells * d.cell;
     return (x, y) => {
       const px = x + shift;
       const rx = (px * cos + y * sin) / d.cell;

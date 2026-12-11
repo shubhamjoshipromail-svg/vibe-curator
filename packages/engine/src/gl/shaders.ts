@@ -30,19 +30,25 @@ uniform int uMotion;     // 0 none, 1 drift, 2 flow
 uniform float uAmount;
 uniform float uSpeed;
 uniform float uTime;
+uniform int uToneOn;
+uniform float uToneSlope;
+uniform float uToneGamma;
 void main() {
   vec2 p = vUv - 0.5;
   if (uMotion != 0) {
     // Zoom in by enough that the largest movement never shows an edge.
     p /= 1.0 + uAmount * 2.0;
     if (uMotion == 1) {
-      p += vec2(sin(uTime * uSpeed) * uAmount, cos(uTime * uSpeed * 0.73) * uAmount * 0.55) / (1.0 + uAmount * 2.0);
+      p += vec2(sin(uTime * uSpeed) * uAmount, cos(uTime * uSpeed * 0.5) * uAmount * 0.55) / (1.0 + uAmount * 2.0);
     } else {
       p.x += sin(vUv.y * 18.85 + uTime * uSpeed) * uAmount * 0.5 / (1.0 + uAmount * 2.0);
     }
   }
   vec4 c = texture(uTexture, p * uCover + 0.5);
-  outColor = vec4(c.rgb * c.a, 1.0);
+  vec3 rgb = c.rgb * c.a;
+  // Mirrors tone.ts. Skipped entirely when neutral so untouched pictures stay bit-exact.
+  if (uToneOn == 1) rgb = pow(clamp((rgb - 0.5) * uToneSlope + 0.5, 0.0, 1.0), vec3(uToneGamma));
+  outColor = vec4(rgb, 1.0);
 }
 `;
 
@@ -60,7 +66,8 @@ uniform highp sampler2D uPattern;
 uniform int uMode;          // 0 copy, 1 nearest colour, 2 pattern texture, 3 halftone
 uniform int uPatSize;
 uniform float uPatLevels;
-uniform int uFrame;
+uniform ivec2 uShift;       // tile shift of the animated pattern
+uniform float uShiftCells;  // sideways halftone shift, in cells
 uniform float uStrength;
 uniform float uCell;
 uniform vec2 uRot;          // cos, sin of the halftone angle
@@ -84,12 +91,12 @@ vec3 toOklab(vec3 lin) {
 
 float thresholdAt(ivec2 p) {
   if (uMode == 2) {
-    ivec2 q = ivec2((p.x + 7 * uFrame) % uPatSize, (p.y + 13 * uFrame) % uPatSize);
+    ivec2 q = ivec2((p.x + uShift.x) % uPatSize, (p.y + uShift.y) % uPatSize);
     float rank = floor(texelFetch(uPattern, q, 0).r * 255.0 + 0.5);
     return (rank + 0.5) / uPatLevels;
   }
   if (uMode == 3) {
-    float px = float(p.x) + 0.37 * float(uFrame) * uCell;
+    float px = float(p.x) + uShiftCells * uCell;
     float py = float(p.y);
     vec2 r = vec2(px * uRot.x + py * uRot.y, -px * uRot.y + py * uRot.x) / uCell;
     vec2 f = r - floor(r) - 0.5;

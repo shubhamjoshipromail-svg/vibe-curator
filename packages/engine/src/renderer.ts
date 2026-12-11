@@ -9,7 +9,8 @@
 import { rgbToOklab, srgbToLinear, type RGB } from './color';
 import { ditherDiffusion } from './dither/cpu';
 import { BLUE_NOISE_64 } from './dither/blue-noise-64';
-import { bayerMatrix, frameOffset } from './dither/threshold';
+import { bayerMatrix, frameOffset, patternShift } from './dither/threshold';
+import { applyToneToRaster, isNeutral, toneFactors } from './tone';
 import { HARNESS_LINE_OFFSET, buildEffectFragment, guardEffectSource } from './gl/harness';
 import { compileFragment, linkProgram, type Program } from './gl/program';
 import { BLIT_FRAGMENT, DITHER_FRAGMENT, SOURCE_FRAGMENT, VERTEX } from './gl/shaders';
@@ -41,6 +42,10 @@ export interface Renderer {
   /** The dithered picture at grid resolution, rows top to bottom. */
   readGrid(): Raster;
   toPNG(scale?: number): Promise<Blob>;
+  /** The colours the picture is being reduced to right now. */
+  palette(): RGB[];
+  /** The scene in use. */
+  scene(): Scene;
   resize(width: number, height: number): void;
   dispose(): void;
 }
@@ -218,7 +223,7 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     if (!dims.width || !dims.height) return false; // a video that has not decoded a frame yet
     const fit = fitSource(dims.width, dims.height, maxTexture);
     let upload: TexImageSource = source;
-    if (fit.width !== dims.width) {
+    if (fit.width !== dims.width || fit.height !== dims.height) {
       const scratch = scratchCanvas(fit.width, fit.height);
       scratch.getContext('2d')!.drawImage(source, 0, 0, fit.width, fit.height);
       upload = scratch;
@@ -254,9 +259,12 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       autoPaletteKey = null;
       return;
     }
-    const key = `${sourceVersion}:${scene.palette.count}`;
+    const tone = scene.tone ?? { brightness: 0, contrast: 0 };
+    const key = `${sourceVersion}:${scene.palette.count}:${tone.brightness}:${tone.contrast}`;
     if (key === autoPaletteKey) return;
-    const raster = sourceRaster(128);
+    const raw = sourceRaster(128);
+    // Pick colours from the picture as it will be shown, tone included.
+    const raster = raw && applyToneToRaster(raw, scene.tone);
     palette = resolvePalette(scene.palette, raster);
     autoPaletteKey = raster ? key : null; // no frame yet: try again once there is one
     sceneVersion++;
@@ -336,7 +344,9 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     gl.uniform1i(u.uMode, diffusion ? 0 : d.mode === 'none' ? 1 : d.mode === 'halftone' ? 3 : 2);
     gl.uniform1i(u.uPatSize, pattern?.size ?? 2);
     gl.uniform1f(u.uPatLevels, pattern?.levels ?? 4);
-    gl.uniform1i(u.uFrame, frameOffset(time, d.animate));
+    const shiftBy = patternShift(frameOffset(time, d.animate));
+    gl.uniform2i(u.uShift, shiftBy.x, shiftBy.y);
+    gl.uniform1f(u.uShiftCells, shiftBy.cells);
     gl.uniform1f(u.uStrength, d.strength);
     gl.uniform1f(u.uCell, d.cell);
     const angle = (d.angle * Math.PI) / 180;
@@ -410,6 +420,13 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
     gl.uniform1f(su.uAmount, scene.motion.amount);
     gl.uniform1f(su.uSpeed, scene.motion.speed);
     gl.uniform1f(su.uTime, time);
+    const toned = !isNeutral(scene.tone);
+    gl.uniform1i(su.uToneOn, toned ? 1 : 0);
+    if (toned) {
+      const { slope, gamma } = toneFactors(scene.tone!);
+      gl.uniform1f(su.uToneSlope, slope);
+      gl.uniform1f(su.uToneGamma, gamma);
+    }
     draw(ping!, ping!.width, ping!.height);
 
     // 2. Effects, ping-ponging between two targets.
@@ -481,6 +498,10 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer {
       if (cpuGrid) return { width: cpuGrid.width, height: cpuGrid.height, data: new Uint8ClampedArray(cpuGrid.data) };
       return readTarget(grid);
     },
+
+    palette: () => palette.map((c) => [...c] as RGB),
+
+    scene: () => structuredClone(scene),
 
     toPNG(scale) {
       const g = this.readGrid();

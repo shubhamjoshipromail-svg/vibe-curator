@@ -37,6 +37,8 @@ export interface Scene {
   effects: SceneEffect[];
   dither: { mode: DitherMode; grid: number; strength: number; animate: number; cell: number; angle: number };
   palette: ScenePalette;
+  /** Brightness and contrast before dithering, each -1..1. Left out means neutral. */
+  tone?: { brightness: number; contrast: number };
 }
 
 export type ValidateResult = { ok: true; scene: Scene } | { ok: false; errors: string[] };
@@ -155,6 +157,15 @@ export function validateScene(input: unknown): ValidateResult {
     errors.push(`palette.kind must be one of preset, custom, auto (got ${show(palette.kind)})`);
   }
 
+  if (input.tone !== undefined) {
+    const tone = input.tone;
+    if (!isObj(tone)) errors.push('tone must be an object');
+    else {
+      num(tone.brightness, 'tone.brightness', -1, 1);
+      num(tone.contrast, 'tone.contrast', -1, 1);
+    }
+  }
+
   return errors.length ? { ok: false, errors } : { ok: true, scene: input as unknown as Scene };
 }
 
@@ -166,5 +177,18 @@ export function defaultScene(source: Scene['source']): Scene {
     effects: [],
     dither: { mode: 'bayer4', grid: 320, strength: 1, animate: 0, cell: 6, angle: 45 },
     palette: { kind: 'preset', name: 'mono' },
+    tone: { brightness: 0, contrast: 0 },
   };
+}
+
+/**
+ * Seconds after which the scene's motion is back where it started, for loops.
+ * Capped at 8 so exports stay small; a still scene gets 4. Effects keep their
+ * own time and are not guaranteed to loop.
+ */
+export function loopSeconds(scene: Scene): number {
+  const { kind, speed } = scene.motion;
+  if (kind === 'none' || speed <= 0) return 4;
+  const period = (kind === 'flow' ? 2 * Math.PI : 4 * Math.PI) / speed;
+  return Math.min(8, period);
 }
