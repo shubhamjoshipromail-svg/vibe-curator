@@ -22,6 +22,8 @@ export interface AiHost {
   checkEffect(glsl: string): { ok: boolean; log: string };
   addEffect(effect: SceneEffect): SceneResult;
   checkGenerator(glsl: string): { ok: boolean; log: string };
+  /** Run a generated scene off screen and return four frames of it in one picture, with what was measured. */
+  lookAtGenerated(generator: { glsl: string; params: SceneEffect['params'] }): Promise<{ image: Media; notes: string }>;
   openGenerated(generated: { name: string; glsl: string; params: SceneEffect['params'] }): SceneResult;
   /** The open scene, or null when nothing is open. */
   scene(): Scene | null;
@@ -74,7 +76,9 @@ export function createAi(host: AiHost, store: Pick<Storage, 'getItem' | 'setItem
   let busy: { label: string; stop: AbortController } | null = null;
   let status = '';
   let failed = false;
-  const drafts = { effect: '', change: '', picture: '', style: STYLES[0], music: '', hint: '', scene: '', rework: '' };
+  /** How many times a model is shown its own scene. Each one is another request on the person's key. */
+const REVIEW_ROUNDS = 2;
+const drafts = { effect: '', change: '', picture: '', style: STYLES[0], music: '', hint: '', scene: '', rework: '' };
 
   async function job<T>(label: string, work: (signal: AbortSignal, progress: (text: string) => void, done: (text: string) => void) => Promise<T>): Promise<T> {
     if (busy) throw new Error(`Still working on: ${busy.label}. Wait for it to finish, or stop it.`);
@@ -127,9 +131,12 @@ export function createAi(host: AiHost, store: Pick<Storage, 'getItem' | 'setItem
     const open = host.scene();
     const previous = change && open?.source.kind === 'generated' && open.generator ? { name: open.source.ref, glsl: open.generator.glsl, params: open.generator.params } : undefined;
     const result = await createGeneratedScene({ prompt: prompt.trim(), previous }, {
-      ask: (system, user) => ask({ system, user, schema: EFFECT_SCHEMA, job: 'scene' }, signal),
+      ask: (system, user, image) => ask({ system, user, schema: EFFECT_SCHEMA, job: 'scene', image }, signal),
       check: host.checkGenerator,
       onAttempt: (n) => { if (n > 1) progress(`It did not compile. Asking for a fix (try ${n} of 3)…`); },
+      look: host.lookAtGenerated,
+      rounds: REVIEW_ROUNDS,
+      onReview: (n) => progress(`Showing it what it made and asking for better (${n} of ${REVIEW_ROUNDS})…`),
     });
     const opened = host.openGenerated({ name: result.name, ...result.generator });
     if (!opened.ok) throw new Error(opened.errors.join('\n'));
@@ -299,7 +306,7 @@ export function createAi(host: AiHost, store: Pick<Storage, 'getItem' | 'setItem
     const can = capabilities(settings()).text;
     const make: HTMLButtonElement = button('Write the scene', async () => {
       make.disabled = true;
-      note.textContent = 'Writing the scene. This can take a minute…';
+      note.textContent = 'Writing the scene, then looking at it and improving it twice. This takes a few minutes…';
       try { await generateScene(drafts.scene); dialog.close(); }
       catch (err) { note.textContent = err instanceof Error ? err.message : String(err); make.disabled = false; }
     }, 'primary');

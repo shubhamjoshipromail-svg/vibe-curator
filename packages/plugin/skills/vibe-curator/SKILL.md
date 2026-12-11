@@ -120,6 +120,13 @@ Work the way a person would paint it:
    `cinematic` keeps your colours, `dusk` or `moss` remap them.
 6. Give it sound with `update_scene` (`audio.ambience.kind`), then save.
 
+Before each screenshot review, go through the physics checklist in the
+contract against what you see: rain and snow fall down and smoke rises, water
+reflects by mirroring the world about the waterline, things in front of the
+water are drawn after the reflection, there is one light, and the subject
+fills the frame. Scenes written blind get these wrong; looking is what fixes
+them.
+
 If it does not compile you get the compiler's log with line numbers in your
 own code. The eight scenes in the page's gallery (Koi pond, Night garden, Deep
 drift, Rain over the city, Aurora lake, Campfire, Sunset swell, Lantern river)

@@ -5,6 +5,7 @@ import {
   type DitherMode, type LivingEffect, type Runtime, type Scene, type SceneBundle, type SceneEffect, type Treatment, rgbToHex,
 } from '@vibe-curator/engine';
 import { connectAgent } from './agent';
+import { frameStats, statNotes, type Frame } from './ai/review';
 import { createAi, type Ai } from './ai/studio';
 import type { PageApi, SceneResult } from './api';
 import type { GalleryItem } from './gallery';
@@ -709,7 +710,7 @@ function studio() {
 
     aiAvailable: () => ai.available(),
     generateImage: (prompt, style) => ai.generateImage(prompt, style),
-    generateScene: (prompt) => ai.generateScene(prompt).then((r) => ({ name: r.name, notes: r.notes, attempts: r.attempts })),
+    generateScene: (prompt) => ai.generateScene(prompt).then((r) => ({ name: r.name, notes: r.notes, attempts: r.attempts, reviews: r.reviews })),
     generateMusic: (prompt) => ai.generateMusic(prompt),
     directScene: (hint) => ai.directScene(hint),
 
@@ -887,6 +888,39 @@ function studio() {
   // Gallery thumbnails are drawn by the engine itself, one at a time, on a spare runtime.
   let thumbQueue: Promise<unknown> = Promise.resolve();
   let thumbRuntime: Runtime | null = null;
+
+  /** Four frames of a generated scene as people see it, in one picture, for a model to look at. */
+  function lookAtGenerated(generator: NonNullable<Scene['generator']>): Promise<{ image: { mime: string; base64: string }; notes: string }> {
+    const W = 640, H = 360, TIMES = [3.0, 3.4, 9.0, 15.0];
+    const job = thumbQueue.then(async () => {
+      thumbRuntime ??= createRuntime(el('canvas', { width: 480, height: 270 }));
+      const rt = thumbRuntime;
+      rt.setMedia(null);
+      const look = LOOKS.find((l) => l.id === 'cinematic')!;
+      const applied = rt.setScene({ ...look.apply({ ...defaultScene({ kind: 'generated', ref: 'preview' }), generator: structuredClone(generator) }), dither: { ...look.apply(defaultScene({ kind: 'generated', ref: 'preview' })).dither, grid: W } });
+      if (!applied.ok) throw new Error(applied.errors.join('; '));
+      rt.renderer.resize(W, H);
+      const sheet = el('canvas', { width: W * 2, height: H * 2 });
+      const ctx = sheet.getContext('2d')!;
+      const frames: Frame[] = [];
+      for (let i = 0; i < TIMES.length; i++) {
+        rt.render(TIMES[i]);
+        const grid = rt.renderer.readGrid();
+        frames.push(grid);
+        const x = (i % 2) * W, y = Math.floor(i / 2) * H;
+        ctx.drawImage(await createImageBitmap(new ImageData(new Uint8ClampedArray(grid.data), grid.width, grid.height)), x, y, W, H);
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.fillRect(x + 6, y + 6, 66, 22);
+        ctx.fillStyle = '#fff';
+        ctx.font = '14px sans-serif';
+        ctx.fillText(`${TIMES[i].toFixed(1)} s`, x + 14, y + 22);
+      }
+      const blob = await new Promise<Blob>((resolve, reject) => sheet.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not picture the scene.'))), 'image/jpeg', 0.88));
+      return { image: { mime: 'image/jpeg', base64: (await blobToDataUrl(blob)).split(',')[1] }, notes: statNotes(frameStats(frames)) };
+    });
+    thumbQueue = job.catch(() => {});
+    return job;
+  }
   function galleryThumb(item: GalleryItem): Promise<string> {
     const job = thumbQueue.then(async () => {
       thumbRuntime ??= createRuntime(el('canvas', { width: 480, height: 270 }));
@@ -914,6 +948,7 @@ function studio() {
   const ai: Ai = createAi({
     checkEffect: (glsl) => runtime.renderer.checkEffect(glsl),
     checkGenerator: (glsl) => runtime.renderer.checkGenerator(glsl),
+    lookAtGenerated: (generator) => lookAtGenerated(generator),
     openGenerated: (g) => api.createGenerated(g),
     addEffect: (effect) => api.addEffect(effect),
     scene: () => (hasSource ? scene : null),

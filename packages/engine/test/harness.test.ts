@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EFFECT_CONTRACT, SCENE_CONTRACT } from '../src/gl/contract';
+import { EFFECT_CONTRACT, SCENE_CHECKLIST, SCENE_CONTRACT } from '../src/gl/contract';
 import { BUILTIN_EFFECTS, buildEffectFragment, buildSceneFragment, guardEffectSource } from '../src/gl/harness';
 import { validateScene, defaultScene } from '../src/scene';
 
@@ -104,5 +104,18 @@ describe('the scene contract', () => {
     const example = SCENE_CONTRACT.slice(SCENE_CONTRACT.indexOf('float fbm('), SCENE_CONTRACT.indexOf('// end of example'));
     expect(example).toMatch(/vec4 scene\(vec2 uv\)/);
     expect(guardEffectSource(example, 'scene')).toEqual({ ok: true, errors: [] });
+  });
+});
+
+describe('what the scene contract teaches', () => {
+  it('uses the upward axis every shader author expects', () => {
+    expect(SCENE_CONTRACT).toMatch(/vec2 p = vec2\(\(uv\.x - 0\.5\) \* uResolution\.x \/ uResolution\.y, 0\.5 - uv\.y\);/);
+    expect(SCENE_CONTRACT).toMatch(/p\.y is UP/);
+  });
+  it('carries the physical checks, which are also exported for a reviewer', () => {
+    for (const rule of [/falls? DOWN/i, /mirror/i, /in front of the water/i, /one light/i]) {
+      expect(SCENE_CHECKLIST).toMatch(rule);
+      expect(SCENE_CONTRACT).toContain(SCENE_CHECKLIST);
+    }
   });
 });

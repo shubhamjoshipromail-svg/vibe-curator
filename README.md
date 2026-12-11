@@ -88,7 +88,7 @@ source version 0.2.0; until that version is on the store,
 | **Colour** | Six preset palettes, your own list of 2 to 16 colours, or colours picked from the picture. Colours are matched the way eyes judge them (OKLab). |
 | **Tone** | Brightness and contrast before the dither, for dark pictures. |
 | **Movement** | Gentle drift or flow for stills, shimmering grain, video as a source, and three built-in animated scenes: koi, clouds, a blooming flower. |
-| **Generated scenes** | A whole animated picture drawn live by code, with no photo underneath: koi that bend as they swim, flowers that open and fold, jellyfish, a city in the rain, northern lights, a campfire, a sunset, lanterns over a river. Eight ship in the gallery; your agent writes new ones from a description, and each brings its own sliders. A scene is a few kilobytes of text. |
+| **Generated scenes** | A whole animated picture drawn live by code, with no photo underneath: koi that bend as they swim, flowers that open and fold, jellyfish, a city in the rain, northern lights, a campfire, a sunset, lanterns over a river. Eight ship in the gallery; your agent, or a model on your own key, writes new ones from a description and is then shown its own frames and made to fix what looks wrong. Each scene brings its own sliders. A scene is a few kilobytes of text. |
 | **Feel** | Six controls named for a feeling instead of a number: Mood, Motion, Depth, Glow, Atmosphere, Intensity. |
 | **Treatments** | Motion cells, edge echo and tracked grid redraw the picture from its own movement and edges. |
 | **Living effects** | Rain, flame sway and light flicker on the part of a still you draw a box around. |

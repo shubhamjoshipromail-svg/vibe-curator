@@ -71,6 +71,33 @@ export const EFFECT_CONTRACT: string = [
   "notes, and a short kebab-case identifier in name.",
 ].join('\n');
 
+/**
+ * The mistakes that make a generated scene look wrong at a glance. Part of the
+ * contract, and shown again to a model when it reviews pictures of its own scene.
+ */
+export const SCENE_CHECKLIST: string = [
+  "CHECK THE PHYSICS. These are the mistakes that make a scene look wrong at a glance:",
+  "- Gravity. Rain, snow, leaves and ash fall DOWN: p.y of a drop gets smaller as uTime grows. For a",
+  "  repeating falling pattern that is fract(p.y * k + uTime * speed), PLUS time. Smoke, sparks,",
+  "  bubbles and lanterns rise: MINUS time. Before you return, follow one drop through your own maths.",
+  "- Water reflects by mirror, and only by mirror. Write everything above the waterline as a function",
+  "  vec3 world(vec2 q). For a pixel at depth d below the line, the colour is world() at the point",
+  "  the same distance ABOVE the line (q.y = line + d * 1.0 to 1.6), with q.x nudged by small ripples",
+  "  that grow with d, then dimmed and tinted by the water. So the reflection of a light sits directly",
+  "  below that light as a broken vertical streak. Never paint a glow, beam or shape onto water by",
+  "  hand at the place it has in the sky.",
+  "- Draw whatever is in front of the water (rain, birds, a boat, rocks in the foreground) AFTER the",
+  "  reflection and in screen coordinates p, or it gets mirrored too and runs backwards down there.",
+  "- One light. Decide where it is and keep to it: faces toward it are lighter, shadows fall away from",
+  "  it, glow fades with distance from it. A beam starts at its source and widens away from it.",
+  "- Depth. Far things are smaller, slower, paler and lower in contrast. Near things are larger,",
+  "  faster and darker or sharper. Nothing changes size while crossing unless it comes nearer.",
+  "- Edges. Anything that travels enters and leaves outside the picture and wraps where nobody can",
+  "  see. Nothing pops into view, and no seam or straight cut line shows where two parts meet.",
+  "- Fill the frame. The subject takes a third of the picture or more, no large area is flat and",
+  "  empty, and it is never so dark that the subject is lost. Night scenes still need light.",
+].join('\n');
+
 /** A small complete scene that does the things the contract asks for. Sliders: Fish, Swim speed, Light. */
 const SCENE_EXAMPLE = `
 float fbm(vec2 p) {
@@ -103,15 +130,15 @@ float fish(vec2 p, float i, float t, out vec2 l) {
 }
 
 vec4 scene(vec2 uv) {
-  vec2 p = (uv - 0.5) * vec2(uResolution.x / uResolution.y, 1.0);
+  vec2 p = vec2((uv.x - 0.5) * uResolution.x / uResolution.y, 0.5 - uv.y);
   float px = 1.5 / uResolution.y;
   float t = uTime * uP1;
   // Far layer: a mottled floor, darker at the edges.
   vec3 col = mix(vec3(0.015, 0.085, 0.10), vec3(0.05, 0.25, 0.26), fbm(p * 3.0 + 4.0)) * (1.0 - 0.55 * dot(p, p));
   vec2 l;
-  // Shadows first, offset away from the light, so no fish shadows another.
+  // Shadows first, offset away from a light at the upper left, so no fish shadows another.
   for (int i = 0; i < 6; i++) {
-    if (float(i) < uP0) { col *= 1.0 - 0.45 * smoothstep(0.02, -0.01, fish(p - vec2(0.018, 0.026), float(i), t, l)); }
+    if (float(i) < uP0) { col *= 1.0 - 0.45 * smoothstep(0.02, -0.01, fish(p - vec2(0.018, -0.026), float(i), t, l)); }
   }
   for (int i = 0; i < 6; i++) {
     if (float(i) < uP0) {
@@ -141,10 +168,12 @@ export const SCENE_CONTRACT: string = [
   "",
   "    vec4 scene(vec2 uv)",
   "",
-  "- uv is 0..1 across the picture. uv.y = 0 is the TOP.",
+  "- uv is 0..1 across the picture, and uv.y = 0 is the TOP, which is upside down from what shader",
+  "  code usually assumes. So make this the FIRST line of scene() and draw everything with p:",
+  "      vec2 p = vec2((uv.x - 0.5) * uResolution.x / uResolution.y, 0.5 - uv.y);",
+  "  Now p.y is UP, like a graph: the top edge is +0.5, the bottom -0.5, the centre (0, 0), and p.x",
+  "  runs from -aspect/2 to +aspect/2. Every formula you know from other shaders works unchanged.",
   "- Return the colour, alpha 1.0.",
-  "- The picture is not square. Correct for it before drawing shapes:",
-  "      vec2 p = (uv - 0.5) * vec2(uResolution.x / uResolution.y, 1.0);   // p.y is -0.5..0.5, positive is DOWN",
   "",
   "The harness already declares these. Do not declare uniforms, main(), or any line with #.",
   "",
@@ -193,6 +222,8 @@ export const SCENE_CONTRACT: string = [
   "- Expose two to four sliders people will actually want (\"Fish\", \"Current\", \"Bloom speed\",",
   "  \"Depth of water\") and use every one of them. Use uEnergy and audio() only to add to motion",
   "  that already exists.",
+  "",
+  ...SCENE_CHECKLIST.split('\n'),
   "",
   "A WORKED EXAMPLE, to show the level expected: not to copy. Note the body that bends, the shadow",
   "drawn before the fish, the light that never repeats, and that every slider is used.",

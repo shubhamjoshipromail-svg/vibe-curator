@@ -36,10 +36,16 @@ export interface EffectRequest {
   previous?: Pick<SceneEffect, 'name' | 'glsl' | 'params'>;
 }
 export interface EffectDeps {
-  ask(system: string, user: string): Promise<string>;
+  ask(system: string, user: string, image?: Picture): Promise<string>;
   check(glsl: string): { ok: boolean; log: string };
   onAttempt?(attempt: number): void;
+  /** Run a generated scene and return pictures of it, with anything measured about them. */
+  look?(generator: NonNullable<Scene['generator']>): Promise<{ image: Picture; notes: string }>;
+  /** How many times the model is shown its own scene and asked to improve it. */
+  rounds?: number;
+  onReview?(round: number): void;
 }
+export interface Picture { mime: string; base64: string }
 export interface EffectResult { effect: SceneEffect; notes: string; attempts: number }
 
 const MAX_ATTEMPTS = 3;
@@ -85,23 +91,67 @@ export interface GeneratedRequest {
   /** A generated scene to change instead of writing a new one. */
   previous?: { name: string; glsl: string; params: SceneEffect['params'] };
 }
-export interface GeneratedResult { name: string; generator: NonNullable<Scene['generator']>; notes: string; attempts: number }
+export interface GeneratedResult { name: string; generator: NonNullable<Scene['generator']>; notes: string; attempts: number; reviews: number }
 
-/** Write a whole animated picture as code: the same compile-and-retry loop, against the scene contract. */
+/**
+ * The difference between a scene written blind and one somebody looked at: the
+ * model is shown frames of what it made and has to find what is wrong with them.
+ */
+export const SCENE_REVIEW = `${SCENE_CONTRACT}
+
+YOU ARE NOW REVIEWING A SCENE YOU WROTE. You could not see it when you wrote it; now you can.
+The attached picture holds four frames of it running, as the person sees it: top left at 3.0 s, top
+right at 3.4 s, bottom left at 9.0 s, bottom right at 15.0 s. The two top frames are close together
+on purpose: compare them to see which way each thing is moving.
+
+Look at it as a strict art director who did not write it and owes it nothing.
+1. Say what you actually see, not what the code intends. Could a stranger name the subject at once?
+2. Go through the physics checklist against the frames AND the code. Wrong-way motion, reflections
+   that are not mirrors, light with no source, and things that pop or cut are the usual faults.
+3. Compare the frames. Does the subject change shape as a living thing would, or only slide? Is
+   anything stuck? Is there a part of the picture where nothing ever happens?
+4. Judge the picture: too dark, too empty, subject too small, muddy tones, one flat layer.
+Put the faults you found in notes, one short sentence each. Then return the WHOLE corrected code:
+fix every fault, then make the one change that would most improve how alive and readable it looks.
+Keep what already works, keep the name, and keep the sliders unless one is useless.`;
+
+/** Write a whole animated picture as code: compile and retry, then look and revise. */
 export async function createGeneratedScene(req: GeneratedRequest, deps: EffectDeps): Promise<GeneratedResult> {
   const base = req.previous
     ? `Change this existing scene as asked: ${req.prompt}\n\nThe scene now:\n\n${req.previous.glsl}\n\nIts sliders, in uP0..uP3 order: ${JSON.stringify(req.previous.params)}\n\nReturn the whole corrected code, not a diff.`
     : `Scene requested: ${req.prompt}`;
+  const rejected = (f: { glsl: string; error: string }) => `Your previous attempt was rejected. Here it is:\n\n${f.glsl}\n\nIt failed with:\n\n${f.error}\n\nLine numbers refer to your code, not the harness. Fix the cause and return the whole corrected code.`;
+  let best: Omit<GeneratedResult, 'reviews'> | undefined;
   let failed: { glsl: string; error: string } | undefined;
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS && !best; attempt++) {
     deps.onAttempt?.(attempt);
-    const user = failed
-      ? `${base}\n\nYour previous attempt was rejected. Here it is:\n\n${failed.glsl}\n\nIt failed with:\n\n${failed.error}\n\nLine numbers refer to your code, not the harness. Fix the cause and return the whole corrected code.`
-      : base;
-    const { effect, notes } = parse(await deps.ask(SCENE_CONTRACT, user), req.previous?.name);
+    const { effect, notes } = parse(await deps.ask(SCENE_CONTRACT, failed ? `${base}\n\n${rejected(failed)}` : base), req.previous?.name);
     const checked = deps.check(effect.glsl);
-    if (checked.ok) return { name: effect.name, generator: { glsl: effect.glsl, params: effect.params }, notes, attempts: attempt };
-    failed = { glsl: effect.glsl, error: checked.log };
+    if (checked.ok) best = { name: effect.name, generator: { glsl: effect.glsl, params: effect.params }, notes, attempts: attempt };
+    else failed = { glsl: effect.glsl, error: checked.log };
   }
-  throw new Error(`The model could not write a scene that compiles in three tries. The last complaint was:\n${failed?.error ?? ''}`);
+  if (!best) throw new Error(`The model could not write a scene that compiles in three tries. The last complaint was:\n${failed?.error ?? ''}`);
+
+  // From here on there is always a scene that works, so nothing below may lose it.
+  let reviews = 0;
+  for (let round = 1; deps.look && round <= (deps.rounds ?? 0); round++) {
+    try {
+      const seen = await deps.look(best.generator);
+      deps.onReview?.(round);
+      const user = `The person asked for: ${req.prompt}\n\n${seen.notes ? `Measured from the frames: ${seen.notes}\n\n` : ''}The scene as it stands:\n\n${best.generator.glsl}\n\nIts sliders, in uP0..uP3 order: ${JSON.stringify(best.generator.params)}`;
+      let next = parse(await deps.ask(SCENE_REVIEW, user, seen.image), best.name);
+      let checked = deps.check(next.effect.glsl);
+      if (!checked.ok) {
+        next = parse(await deps.ask(SCENE_CONTRACT, `${base}\n\n${rejected({ glsl: next.effect.glsl, error: checked.log })}`), best.name);
+        checked = deps.check(next.effect.glsl);
+      }
+      if (!checked.ok) break;
+      best = { ...best, generator: { glsl: next.effect.glsl, params: next.effect.params }, notes: next.notes || best.notes };
+      reviews = round;
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') throw err;
+      break;
+    }
+  }
+  return { ...best, reviews };
 }

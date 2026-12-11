@@ -89,7 +89,12 @@ code is one function `vec4 scene(vec2 uv)`. Write it in its own file under
 whether the code compiles and looks right can only be seen in the browser, so
 open it there. The code goes through the same guard as effects
 (`guardEffectSource(src, 'scene')`), and the rules agents read are
-`SCENE_CONTRACT` in `gl/contract.ts`. The renderer draws it into its own small
+`SCENE_CONTRACT` in `gl/contract.ts`, with the physical rules in
+`SCENE_CHECKLIST`. When a model-written scene comes out wrong, fix the rule or
+the review that should have caught it, never the one scene: the point is that
+any description comes out well. Scenes are drawn with `p.y` up; the contract's
+first line of code does the flip, because `uv.y` is 0 at the top and code
+written the usual way otherwise runs upside down (rain fell upward). The renderer draws it into its own small
 target at about twice the grid, then treats that as the picture, so tone, feel,
 effects and every look apply. Treatments and living effects are refused on one.
 
@@ -117,7 +122,10 @@ a test in `test/mcp.test.mjs`. Rebuild the plugin's page (below).
 **Add or change a generator.** Everything is in `packages/playground/src/ai`:
 `keys.ts` (what is stored and which model each job uses), `providers.ts` (the
 exact request and answer of each provider, as pure functions),
-`effect-gen.ts` (the compile-and-retry loop), `direct.ts` (living effects
+`effect-gen.ts` (the compile-and-retry loop, and for whole scenes the
+look-and-revise loop: the page renders four frames with `lookAtGenerated`,
+`review.ts` measures them, and the model is shown the picture and must find
+its own faults, twice), `direct.ts` (living effects
 from a picture), `media-gen.ts` (music wording) and `studio.ts` (the
 controls). Unit tests cover the request shapes with no network; they cannot
 tell you a provider still accepts them. Check a changed call once against the
