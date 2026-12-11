@@ -41,6 +41,9 @@ async function run(api: PageApi, cmd: Command, token: string): Promise<unknown> 
     case 'save_project': return api.saveProject(cmd.name as string | undefined, Boolean(cmd.copy));
     case 'list_projects': return api.listProjects();
     case 'open_project': return api.openProject(String(cmd.id));
+    case 'generate_image': return api.generateImage(String(cmd.prompt ?? ''), cmd.style as string | undefined);
+    case 'generate_music': return api.generateMusic(String(cmd.prompt ?? ''));
+    case 'direct_scene': return api.directScene(cmd.hint as string | undefined);
     case 'screenshot': {
       const blob = await api.screenshot();
       return { mime: blob.type, base64: await blobToBase64(blob) };
@@ -55,8 +58,10 @@ async function run(api: PageApi, cmd: Command, token: string): Promise<unknown> 
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export function connectAgent(token: string, api: PageApi, onStatus: (text: string) => void): void {
+export function connectAgent(token: string, api: PageApi, onStatus: (text: string) => void, onKeys?: (keys: Record<string, string>) => void): void {
   const headers = { 'X-Vibe-Token': token, 'Content-Type': 'application/json' };
+  // Keys the person chose to share from their agent's environment, for this session only.
+  if (onKeys) void fetch('/agent/keys', { headers }).then((r) => (r.ok ? r.json() : {})).then((k) => { if (k && Object.keys(k).length) onKeys(k as Record<string, string>); }).catch(() => {});
   // A new address in the same tab means the agent restarted with a new token.
   window.addEventListener('hashchange', () => location.reload());
   const loop = async () => {

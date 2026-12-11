@@ -4,7 +4,7 @@ import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { createBridge } from '../src/bridge.mjs';
+import { createBridge, keysFromEnv } from '../src/bridge.mjs';
 
 function webDir() {
   const dir = mkdtempSync(join(tmpdir(), 'vibe-web-'));
@@ -87,4 +87,22 @@ test('hands over a music file as audio, so the page and scene files can play it'
       assert.equal(res.headers.get('content-type'), type);
     }
   } finally { await bridge.close(); }
+});
+
+test('hands shared keys to the page only with the token, and shares none unless told to', async () => {
+  const { bridge, base } = await start({ keys: { openai: 'k-open' } });
+  try {
+    assert.equal((await fetch(base + '/agent/keys')).status, 403);
+    assert.deepEqual(await (await fetch(base + '/agent/keys', { headers: hdr(bridge) })).json(), { openai: 'k-open' });
+  } finally { await bridge.close(); }
+  const plain = await start();
+  try { assert.deepEqual(await (await fetch(plain.base + '/agent/keys', { headers: hdr(plain.bridge) })).json(), {}); }
+  finally { await plain.bridge.close(); }
+});
+
+test('reads keys from the environment only when sharing is switched on', () => {
+  const env = { ANTHROPIC_API_KEY: 'a', OPENAI_API_KEY: 'o', GOOGLE_API_KEY: 'g', ELEVENLABS_API_KEY: 'e', OTHER: 'x' };
+  assert.deepEqual(keysFromEnv(env), {});
+  assert.deepEqual(keysFromEnv({ ...env, VIBE_SHARE_KEYS: '1' }), { anthropic: 'a', openai: 'o', gemini: 'g', elevenlabs: 'e' });
+  assert.deepEqual(keysFromEnv({ VIBE_SHARE_KEYS: '1', GEMINI_API_KEY: 'gg', GOOGLE_API_KEY: 'g' }), { gemini: 'gg' });
 });

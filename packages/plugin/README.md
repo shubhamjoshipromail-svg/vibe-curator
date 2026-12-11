@@ -1,7 +1,7 @@
 # vibe-curator
 
 Turn any picture or clip into a living, dithered scene from your own coding
-agent. Everything runs on your machine: no key, no account, no upload.
+agent. Everything runs on your machine: no key needed, no account, no upload.
 
 ```bash
 npx vibe-curator --open      # just open the page
@@ -32,6 +32,23 @@ Claude Code:
 | `screenshot` | Returns a PNG of the scene as it looks now |
 | `export_scene` | Saves PNG, GIF, video, a self-playing HTML page or a scene file |
 | `save_project`, `list_projects`, `open_project` | Keep scenes in the library in the preview tab and reopen them |
+| `generate_image`, `generate_music`, `direct_scene` | Optional. Make a picture, music or a living scene with a provider key of your own |
+
+## Optional: your own provider keys
+
+The agent writes effects itself and needs no key. Making pictures and music
+does need one. Either paste it under **Keys** in the preview tab (set
+`VIBE_PORT` so the tab keeps the same address and remembers it), or share keys
+from the server's environment for that run:
+
+```json
+{ "mcpServers": { "vibe-curator": { "command": "npx", "args": ["-y", "vibe-curator"],
+  "env": { "VIBE_SHARE_KEYS": "1", "OPENAI_API_KEY": "...", "GEMINI_API_KEY": "...", "ELEVENLABS_API_KEY": "...", "ANTHROPIC_API_KEY": "..." } } } }
+```
+
+Without `VIBE_SHARE_KEYS=1` nothing in the environment is read. Shared keys go
+only to the preview tab on `127.0.0.1`, behind the per-run token, and from
+there only to the provider each belongs to. They are not saved.
 
 The server listens on `127.0.0.1` only and needs a per-run token. Set
 `VIBE_PORT` to choose the port. Requires Node 20 or newer and a browser with

@@ -142,3 +142,19 @@ input[type=color] { width: 44px; height: 28px; padding: 0; border: 1px solid var
 .meter.live { opacity: 1; }
 .meter span { width: 4px; min-height: 2px; background: #7fd18b; border-radius: 1px; }
 .filters select { max-width: 220px; }
+
+/* --- create with AI ---------------------------------------------------------- */
+textarea.prose, .ai-dialog textarea { font: inherit; font-size: 13px; line-height: 1.45; }
+details h3 { margin: 10px 0 0; font-size: 12px; font-weight: 600; color: var(--ink); }
+details h3:first-child { margin-top: 0; }
+.ai-status:empty { display: none; }
+.ai-dialog { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 22px; color: var(--ink); background: #121118; border: 1px solid var(--line); border-radius: 14px; }
+.ai-dialog[open] { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+.ai-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+.ai-dialog h1 { margin: 0; font-size: 18px; font-weight: 600; }
+.ai-dialog input[type='password'] { width: 100%; padding: 8px 10px; color: var(--ink); background: rgba(236, 230, 221, 0.05); border: 1px solid var(--line); border-radius: 8px; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.ai-dialog details { display: flex; flex-direction: column; gap: 8px; }
+.ai-dialog details[open] > * + * { margin-top: 8px; }
+.ai-dialog summary { cursor: pointer; color: var(--dim); font-size: 13px; }
+.row.nowrap { flex-wrap: nowrap; }
+.row.end { justify-content: flex-end; }

@@ -17,6 +17,12 @@ Codex, Cursor, or a local model). It writes the shader, looks at the result,
 and keeps going until it matches what you described. Vibe Curator needs no API
 key and has no account, no server and no upload.
 
+Prefer to type a description into the page itself? Add a key of your own
+(Claude, OpenAI, Gemini or ElevenLabs) or point it at a model running on your
+machine, and the page writes effects, makes pictures and music, and brings a
+still to life. That is optional, and you pay the provider directly. See
+[Bring your own key](#bring-your-own-key).
+
 ## Three ways to use it
 
 ### 1. In the browser, no install
@@ -33,9 +39,10 @@ node packages/plugin/bin/vibe-curator.mjs --open
 
 ### 2. With your agent
 
-Your agent gets eleven tools: create a scene from a file or a built-in, change
+Your agent gets fourteen tools: create a scene from a file or a built-in, change
 anything about it, add an effect it wrote, attach music, take a screenshot to
-check its own work, save to your library, and export. A browser
+check its own work, save to your library, and export, plus three that make a
+picture, music or a living scene with your own key if you have added one. A browser
 tab on your machine does the rendering.
 
 **Claude Code**
@@ -89,9 +96,41 @@ source version 0.2.0; until that version is on the store,
 | **Export** | PNG, looping GIF, video, a single self-playing HTML file, and a reopenable scene file that carries its music. |
 | **Performance** | Light, Balanced or Full, so a wallpaper can idle at 15 frames a second. |
 
-What it does not do: generate pictures, music or video from a prompt. The
-original studio did that with paid services. Here your agent, or any generator
-you already use, makes the file and Vibe Curator takes it from there.
+### Bring your own key
+
+Everything above works with no key. The **Create with AI** section of the
+editor adds what the original studio did with paid services, on an account
+that is yours:
+
+| You type | It makes | Needs a key for |
+|---|---|---|
+| "slow scanlines with an amber glow" | A new effect with its own sliders. It is compiled at once; if the compiler objects, the complaint goes back to the model, up to three tries. You can also ask it to change an effect you already have. | Claude, OpenAI or Gemini, or a local model |
+| "bring it to life" | A model that can see looks at your picture, places rain, flame sway and flicker where they belong, and picks an ambience. | Claude, OpenAI or Gemini, or a local model that can see |
+| "slow warm piano for a rainy evening" | About 30 seconds of looping music, attached to the scene. | Gemini (Lyria) or ElevenLabs |
+| "a lantern-lit koi pond at dusk" | A new source picture, opened as a scene. | OpenAI or Gemini |
+
+How it works, plainly:
+
+- **Press Keys**, paste a key, press Test. A key is kept in that browser on
+  that device and is sent only to the provider it belongs to. There is no Vibe
+  Curator server for it to pass through. Anyone who can use that browser
+  profile could read it, so use a key with a spending limit.
+- **You pay the provider**, at their prices: roughly a tenth of a cent for an
+  effect, a cent or so for a picture, and from a few cents to around ten for
+  music depending on the provider.
+- **No key at all:** under Keys, "Use a model on your own machine" takes the
+  address of anything that speaks the OpenAI chat format (Ollama, LM Studio,
+  OpenRouter and others). A local model writes effects for free.
+- **A subscription is not a key.** A Claude or ChatGPT subscription cannot be
+  used from a web page. To use the plan you already pay for, use
+  [your agent](#2-with-your-agent): it does the writing and the looking itself
+  and needs no key.
+- **Gemini's free plan** allows text only. Pictures and music from Gemini need
+  billing switched on for the key; the page says so when that is the reason.
+- Models get renamed. Each one the page uses can be changed under Keys → Models.
+
+Not here yet: turning a still into a video clip. The original did it with
+Google's Veo, which could not be checked while writing this.
 
 ![The same photo in 1-bit Atkinson](docs/media/atkinson.png)
 

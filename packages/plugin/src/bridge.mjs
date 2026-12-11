@@ -35,9 +35,21 @@ function readBody(req) {
 }
 
 /**
- * @param {{ webDir: string, port?: number, open?: (url: string) => void, connectWaitMs?: number }} opts
+ * Provider keys to hand to the page for this run, taken from the environment.
+ * Nothing is shared unless the person sets VIBE_SHARE_KEYS=1: an agent's
+ * environment often holds keys that were never meant for this.
+ * @param {Record<string, string | undefined>} env
  */
-export async function createBridge({ webDir, port = 0, open = () => {}, connectWaitMs = 30_000 }) {
+export function keysFromEnv(env) {
+  if (env.VIBE_SHARE_KEYS !== '1') return {};
+  const found = { anthropic: env.ANTHROPIC_API_KEY, openai: env.OPENAI_API_KEY, gemini: env.GEMINI_API_KEY || env.GOOGLE_API_KEY, elevenlabs: env.ELEVENLABS_API_KEY };
+  return Object.fromEntries(Object.entries(found).filter(([, v]) => typeof v === 'string' && v.trim()));
+}
+
+/**
+ * @param {{ webDir: string, port?: number, open?: (url: string) => void, connectWaitMs?: number, keys?: Record<string, string> }} opts
+ */
+export async function createBridge({ webDir, port = 0, open = () => {}, connectWaitMs = 30_000, keys = {} }) {
   const token = randomBytes(24).toString('hex');
   const root = resolve(webDir);
   const queue = [];           // commands waiting for the page
@@ -78,6 +90,10 @@ export async function createBridge({ webDir, port = 0, open = () => {}, connectW
             if (body.ok) job.done(body.data); else job.fail(new Error(String(body.error ?? 'The page reported a failure.')));
           }
           return plain(res, 204);
+        }
+        if (path === '/agent/keys' && req.method === 'GET') {
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+          return res.end(JSON.stringify(keys));
         }
         if (path.startsWith('/agent/file/') && req.method === 'GET') {
           const id = path.slice('/agent/file/'.length);

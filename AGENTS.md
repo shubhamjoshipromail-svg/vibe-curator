@@ -12,6 +12,12 @@ the README; leave it alone unless the task is about it.
 - **Nothing in v2 may need a key, an account or a network call.** The engine,
   page and plugin run on the user's machine. Do not add analytics or remote
   fonts, scripts or images.
+- **Generation is the one exception, and it is opt-in.** "Create with AI"
+  (`packages/playground/src/ai`) calls a provider only after the person adds
+  a key of their own and presses a button, straight from their browser. Never
+  ship a key, never route calls through a server of ours, never put a key in
+  an address, and never make any other feature depend on it. The engine and
+  the extension must not import that folder.
 - **The engine and the plugin have zero runtime dependencies.** Keep it so.
 - Write the failing test first. Every package has tests; run them before you
   say something works.
@@ -95,6 +101,17 @@ mode" covers every mode in `DITHER_MODES`.
 `main.ts`, then the tool and its schema in `packages/plugin/src/mcp.mjs`, with
 a test in `test/mcp.test.mjs`. Rebuild the plugin's page (below).
 
+**Add or change a generator.** Everything is in `packages/playground/src/ai`:
+`keys.ts` (what is stored and which model each job uses), `providers.ts` (the
+exact request and answer of each provider, as pure functions),
+`effect-gen.ts` (the compile-and-retry loop), `direct.ts` (living effects
+from a picture), `media-gen.ts` (music wording) and `studio.ts` (the
+controls). Unit tests cover the request shapes with no network; they cannot
+tell you a provider still accepts them. Check a changed call once against the
+real provider with your own key, kept in the git-ignored `.env`, before
+saying it works. Provider failures are reworded by `explainFailure`, which
+must never echo a key.
+
 **Change the page.** After any change under `packages/engine` or
 `packages/playground`, run `npm run build:web` in `packages/plugin` and commit
 the new `web/` folder. The plugin serves that folder, so a stale copy means
@@ -117,6 +134,10 @@ matter and have tests: it binds to loopback only, it refuses requests whose
 `Host` is not its own, and every `/agent/` route needs a random token made at
 start-up, sent in a header. Local files reach the page through one-use
 addresses the server issues; the page can never name a path.
+
+`GET /agent/keys` hands the page provider keys from the environment for that
+run, and only when the person set `VIBE_SHARE_KEYS=1` (`keysFromEnv`). Keep
+it opt-in and behind the token.
 
 To try the tools by hand, start the server and send it lines of JSON-RPC, or
 simply install it into an agent as the README shows.
@@ -159,6 +180,11 @@ because scene files carry their picture inline. It must never allow remote
 scripts; `tests/manifest.test.ts` checks that.
 
 ## Known limits
+
+- Still-to-video generation from the original studio is not in v2. Google's
+  Veo models were not available to check against.
+- Model names are defaults in `ai/keys.ts` and will go stale; people can
+  override each under Keys → Models.
 
 - Sound cannot start by itself; browsers require a press. Exported GIFs and
   videos are silent.

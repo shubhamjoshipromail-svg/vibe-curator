@@ -20,4 +20,12 @@ export interface PageApi {
   saveProject(name?: string, asCopy?: boolean): Promise<{ id: string; name: string }>;
   listProjects(): Promise<Array<{ id: string; name: string; tags: string[]; folder?: string }>>;
   openProject(id: string): Promise<SceneResult>;
+  /** What the person's own keys allow, if they have added any. Null means that kind of generation is not set up. */
+  aiAvailable(): { text: string | null; image: string | null; music: string | null };
+  /** Make a picture from a description with the person's own key and open it as a new scene. */
+  generateImage(prompt: string, style?: string): Promise<SceneResult>;
+  /** Make 30 seconds of music from a description with the person's own key and attach it. */
+  generateMusic(prompt: string): Promise<{ music: string; provider: string }>;
+  /** Have a model that can see place living effects and choose an ambience for the open picture. */
+  directScene(hint?: string): Promise<{ rationale: string; living: number; ambience: string }>;
 }

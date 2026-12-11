@@ -48,6 +48,15 @@ export const TOOLS = [
     inputSchema: obj({ name: { type: 'string' }, copy: { type: 'boolean' } }) },
   { name: 'list_projects', description: 'List the scenes saved in the person\'s library: id, name, tags, folder.', inputSchema: obj({}) },
   { name: 'open_project', description: 'Open a saved scene from the library by its id.', inputSchema: obj({ id: { type: 'string' } }, ['id']) },
+  { name: 'generate_image',
+    description: 'Make a new source picture from a description and open it as a fresh scene. This runs in the preview tab on the person\'s own OpenAI or Gemini key and costs them about a cent; get_guide\'s `generation.image` is null when no key is set up, and then this fails with advice to pass on. Use it only when the person asks for a picture they do not have.',
+    inputSchema: obj({ prompt: { type: 'string', description: 'What the picture shows.' }, style: { type: 'string', description: 'Art direction, e.g. "Cinematic digital art", "Pixel art", "Photograph".' } }, ['prompt']) },
+  { name: 'generate_music',
+    description: 'Make about 30 seconds of looping music from a description and attach it to the scene. Runs on the person\'s own Gemini or ElevenLabs key (a few cents); `generation.music` in get_guide is null when none is set up. Instrumental unless the description asks for singing.',
+    inputSchema: obj({ prompt: { type: 'string', description: 'Mood, instruments, tempo.' } }, ['prompt']) },
+  { name: 'direct_scene',
+    description: 'Have a model that can see look at the open picture, place living effects (rain, flame sway, light flicker) where they belong, and choose an ambience. Runs on the person\'s own key; needs `generation.text`. If you can see the screenshot yourself you can do the same with update_scene at no cost to them.',
+    inputSchema: obj({ hint: { type: 'string', description: 'Optional wish, e.g. "a stormy night".' } }) },
   { name: 'get_guide', description: 'Return the looks, dither modes, palettes, built-in effects, the allowed range of every scene field, and the contract for writing effects.', inputSchema: obj({}) },
 ];
 
@@ -105,6 +114,19 @@ export function createMcp(bridge, { cwd = process.cwd() } = {}) {
       const bytes = Buffer.from(out.base64, 'base64');
       writeFileSync(target, bytes);
       return text(`Saved ${target} (${bytes.length} bytes, ${out.mime}).`);
+    },
+    async generate_image({ prompt, style }) {
+      if (!String(prompt ?? '').trim()) return failure('Give a `prompt` describing the picture.');
+      return sceneReply(await bridge.send('generate_image', { prompt: String(prompt), ...(style ? { style: String(style) } : {}) }, 180_000), `Picture made and opened as a new scene. Preview: ${bridge.url}`);
+    },
+    async generate_music({ prompt }) {
+      if (!String(prompt ?? '').trim()) return failure('Give a `prompt` describing the music.');
+      const r = await bridge.send('generate_music', { prompt: String(prompt) }, 300_000);
+      return text(`Music made with ${r.provider} and attached as ${r.music}. It plays after the person presses Start sound.`);
+    },
+    async direct_scene({ hint }) {
+      const r = await bridge.send('direct_scene', hint ? { hint: String(hint) } : {}, 180_000);
+      return text(`${r.rationale}\nPlaced ${r.living} living effects; ambience: ${r.ambience}. Take a screenshot to check them.`);
     },
     async get_guide() { return text(JSON.stringify(await bridge.send('describe'), null, 2)); },
   };

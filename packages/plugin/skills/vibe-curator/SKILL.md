@@ -7,7 +7,7 @@ description: Use when asked to dither a picture or clip, make pixel-art, 1-bit, 
 
 You have tools that turn a picture or clip into a living, dithered scene shown
 in a browser tab on this machine. You write the look; the tab renders it. No
-keys, nothing uploaded.
+keys needed, nothing uploaded.
 
 ## The loop
 
@@ -74,9 +74,23 @@ replace whole, so send every entry you want to keep.
 - **Performance.** `quality` is `light` (15 frames a second), `balanced` (30)
   or `full` (60). Choose `light` for a wallpaper that runs all day.
 
-This plugin does not generate pictures, music or video. If the person wants
-generated media, make it with whatever generator they have and pass the file
-in.
+## Generated pictures and music
+
+You write effects and place living effects yourself; that costs the person
+nothing. Three tools go further by spending the person's own provider key, if
+they have added one in the page (Keys) or shared one from the environment:
+
+- `generate_image` makes a new source picture and opens it as a scene.
+- `generate_music` makes about 30 seconds of looping music and attaches it.
+- `direct_scene` has a model that can see place living effects and choose an
+  ambience. If you can see screenshots, do this yourself with `update_scene`.
+
+`get_guide` returns `generation: { text, image, music }`. A `null` means that
+kind is not set up: say so and tell the person to open Keys in the preview
+tab, or carry on with a file they already have. Each call costs them real
+money (about a cent for a picture, up to around ten cents for music), so use these only
+when they ask for something to be generated, and do not retry in a loop.
+There is no video generation.
 
 ## Writing an effect
 

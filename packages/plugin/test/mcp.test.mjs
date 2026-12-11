@@ -19,7 +19,7 @@ test('answers the MCP handshake and lists its tools', async () => {
   assert.equal(init.result.serverInfo.name, 'vibe-curator');
   assert.equal(await mcp.handle({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
   const list = await mcp.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-  assert.deepEqual(list.result.tools.map((t) => t.name), ['create_scene', 'get_scene', 'update_scene', 'add_effect', 'set_music', 'screenshot', 'export_scene', 'save_project', 'list_projects', 'open_project', 'get_guide']);
+  assert.deepEqual(list.result.tools.map((t) => t.name), ['create_scene', 'get_scene', 'update_scene', 'add_effect', 'set_music', 'screenshot', 'export_scene', 'save_project', 'list_projects', 'open_project', 'generate_image', 'generate_music', 'direct_scene', 'get_guide']);
   for (const t of list.result.tools) assert.equal(t.inputSchema.type, 'object');
   const unknown = await mcp.handle({ jsonrpc: '2.0', id: 3, method: 'nope' });
   assert.equal(unknown.error.code, -32601);
@@ -116,4 +116,24 @@ test('projects can be saved, listed and reopened in the person\'s own library', 
   await call(mcp, 'open_project', { id: 'p1' });
   assert.deepEqual(f.sent.map((s) => s.type), ['save_project', 'list_projects', 'open_project']);
   assert.deepEqual(f.sent[0], { type: 'save_project', name: 'Koi', copy: false });
+});
+
+test('generation tools pass the request to the page, which uses the person\'s own keys', async () => {
+  const { bridge, sent } = fake({ generate_image: { ok: true, scene: { version: 1 } }, generate_music: { music: 'rain.mp3', provider: 'gemini' }, direct_scene: { rationale: 'A candle.', living: 2, ambience: 'fire' } });
+  const mcp = createMcp(bridge);
+  const call = (name, args) => mcp.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }).then((r) => r.result);
+  const image = await call('generate_image', { prompt: 'a koi pond', style: 'Pixel art' });
+  assert.match(image.content[0].text, /Picture made/);
+  assert.deepEqual(sent.at(-1), { type: 'generate_image', prompt: 'a koi pond', style: 'Pixel art' });
+  assert.match((await call('generate_music', { prompt: 'slow piano' })).content[0].text, /rain\.mp3/);
+  assert.match((await call('direct_scene', {})).content[0].text, /2 living effects[\s\S]*fire/);
+  assert.equal((await call('generate_image', {})).isError, true);
+});
+
+test('a missing key reaches the agent as advice, not a crash', async () => {
+  const { bridge } = fake();
+  bridge.send = async () => { throw new Error('Add an OpenAI or Gemini key under Keys first. Pictures need one of those.'); };
+  const r = await createMcp(bridge).handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'generate_image', arguments: { prompt: 'x' } } });
+  assert.equal(r.result.isError, true);
+  assert.match(r.result.content[0].text, /under Keys/);
 });

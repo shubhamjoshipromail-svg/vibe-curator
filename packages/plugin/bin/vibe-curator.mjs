@@ -12,7 +12,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { createBridge } from '../src/bridge.mjs';
+import { createBridge, keysFromEnv } from '../src/bridge.mjs';
 import { createMcp } from '../src/mcp.mjs';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
@@ -36,7 +36,7 @@ function openBrowser(url) {
   try { spawn(cmd, cmdArgs, { stdio: 'ignore', detached: true }).on('error', () => {}).unref(); } catch { /* the error message tells the agent the address */ }
 }
 
-const bridge = await createBridge({ webDir, port: Number(process.env.VIBE_PORT) || 0, open: openBrowser });
+const bridge = await createBridge({ webDir, port: Number(process.env.VIBE_PORT) || 0, open: openBrowser, keys: keysFromEnv(process.env) });
 
 if (args.includes('--open')) {
   const plain = bridge.url.split('#')[0];

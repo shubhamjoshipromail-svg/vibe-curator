@@ -2,9 +2,10 @@ import {
   AMBIENCE_KINDS, BUILTIN_EFFECTS, DEFAULT_AUDIO, DEFAULT_FEEL, DITHER_MODES, EFFECT_CONTRACT, FEEL_KEYS, FRAME_RATE, LIVING_KINDS,
   PRESET_PALETTES, PROCEDURAL_SOURCES, TREATMENT_KINDS, buildHtml, createRuntime, defaultScene, loopSeconds, mergePatch,
   recordVideo, renderGif, runSelfTest, validateScene,
-  type DitherMode, type LivingEffect, type Runtime, type Scene, type SceneBundle, type SceneEffect, type Treatment,
+  type DitherMode, type LivingEffect, type Runtime, type Scene, type SceneBundle, type SceneEffect, type Treatment, rgbToHex,
 } from '@vibe-curator/engine';
 import { connectAgent } from './agent';
+import { createAi, type Ai } from './ai/studio';
 import type { PageApi, SceneResult } from './api';
 import type { GalleryItem } from './gallery';
 import playerSource from './generated/player.txt?raw';
@@ -410,6 +411,7 @@ function studio() {
 
     const sections: Array<[string, Node[], string?]> = [
       ['Look', [looks]],
+      ['Create with AI', ai.section(), ai.available().text || ai.available().image || ai.available().music ? 'ready' : 'optional'],
       ['Feel', feelFields, feel ? 'on' : ''],
       ['Tone', toneFields],
       ['Dither', ditherFields],
@@ -669,8 +671,14 @@ function studio() {
       return result;
     },
 
+    aiAvailable: () => ai.available(),
+    generateImage: (prompt, style) => ai.generateImage(prompt, style),
+    generateMusic: (prompt) => ai.generateMusic(prompt),
+    directScene: (hint) => ai.directScene(hint),
+
     describe() {
       return {
+        generation: { ...ai.available(), note: 'What the person\'s own keys allow. null means not set up: ask them to add a key under Keys in the page, or do without.' },
         looks: LOOKS.map((l) => ({ id: l.id, label: l.label, what: l.help })),
         builtInScenes: PROCEDURAL_SOURCES,
         ditherModes: DITHER_MODES,
@@ -864,12 +872,35 @@ function studio() {
     setView('edit');
     if (await guarded(() => api.openBundle(bundle))) { after?.(); dirty = false; if (play) setView('play'); }
   };
+  const ai: Ai = createAi({
+    checkEffect: (glsl) => runtime.renderer.checkEffect(glsl),
+    addEffect: (effect) => api.addEffect(effect),
+    scene: () => (hasSource ? scene : null),
+    paletteHex: () => runtime.renderer.palette().map(rgbToHex),
+    loadPicture: (blob, fileName) => api.loadBlob(blob, 'image', fileName),
+    setMusic: (blob, fileName) => api.setMusic(blob, fileName),
+    patchScene: (patch) => api.patchScene(patch),
+    async sourcePicture() {
+      const held = slot.current();
+      if (!held) return null;
+      const e = held.element;
+      const w = 'videoWidth' in e ? e.videoWidth : e.naturalWidth, h = 'videoHeight' in e ? e.videoHeight : e.naturalHeight;
+      if (!w || !h) return null;
+      const k = Math.min(1, 1024 / Math.max(w, h));
+      const small = el('canvas', { width: Math.round(w * k), height: Math.round(h * k) });
+      small.getContext('2d')!.drawImage(e, 0, 0, small.width, small.height);
+      return { mime: 'image/jpeg', base64: small.toDataURL('image/jpeg', 0.85).split(',')[1] };
+    },
+    rebuild: () => buildPanel(),
+  }, localStorage);
+
   const home = createHome(homeEl, (): HomeActions => ({
     openProject: (p, play) => void open(p.bundle, play, () => { project = { id: p.id, createdAt: p.createdAt, folder: p.folder }; name = p.name; buildPanel(); }),
     openGallery: (item, play) => void galleryBundle(item).then((b) => open(b, play)),
     chooseFile: () => picker.click(),
     useSample: () => void useSample(),
     useBuiltin: (ref) => void guarded(() => api.openBuiltin(ref)),
+    describePicture: () => ai.openPicture(),
     galleryThumb,
     backToEditor: hasSource ? () => setView('edit') : undefined,
   }));
@@ -899,7 +930,7 @@ function studio() {
   const agentToken = new URLSearchParams(location.hash.slice(1)).get('agent');
   history.replaceState({ view: agentToken ? 'edit' : 'home' }, '');
   setView(agentToken ? 'edit' : 'home', false);
-  if (agentToken) connectAgent(agentToken, api, (text) => { agentStatus.textContent = text; });
+  if (agentToken) connectAgent(agentToken, api, (text) => { agentStatus.textContent = text; }, (keys) => ai.useSessionKeys(keys));
   // For checking the page by hand or from a test: the same API the agent uses.
   (window as unknown as { vibe: PageApi }).vibe = api;
 }
