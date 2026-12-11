@@ -1,16 +1,43 @@
-export type SourceKind = 'image' | 'video' | 'unsupported';
+import type { SceneEffect } from '@vibe-curator/engine';
 
-export const UNSUPPORTED_MESSAGE = 'That file type is not supported. Use an image or a video.';
+export type SourceKind = 'image' | 'video' | 'scene' | 'unsupported';
 
-export function kindOfFile(type: string): SourceKind {
+export const UNSUPPORTED_MESSAGE = 'That file type is not supported. Use an image, a video, or a .vibe.json scene file.';
+
+/** What a dropped file is, by its type and, for scene files, its name. */
+export function kindOfFile(type: string, name = ''): SourceKind {
   if (type.startsWith('image/')) return 'image';
   if (type.startsWith('video/')) return 'video';
+  if (type === 'application/json' || name.toLowerCase().endsWith('.json')) return 'scene';
   return 'unsupported';
 }
 
 /** Colours as a person types them: separated by commas, spaces or new lines. */
 export function parseHexList(text: string): string[] {
   return text.split(/[\s,]+/).filter(Boolean);
+}
+
+/**
+ * An effect as an agent hands it back: either the JSON the prompt asks for, or
+ * just the shader code, with or without a code fence around it.
+ */
+export function parsePastedEffect(text: string): SceneEffect {
+  const body = text.trim().replace(/^```[a-z]*\s*\n?/i, '').replace(/\n?```\s*$/, '').trim();
+  if (!body) throw new Error('Paste an effect first.');
+  if (body.startsWith('{')) {
+    let parsed: Record<string, unknown>;
+    try { parsed = JSON.parse(body) as Record<string, unknown>; }
+    catch { throw new Error('That looks like JSON but could not be read. Paste the whole reply, or just the shader code.'); }
+    if (typeof parsed.glsl !== 'string') throw new Error('The pasted JSON has no "glsl" field.');
+    return {
+      name: typeof parsed.name === 'string' ? parsed.name : 'pasted-effect',
+      glsl: parsed.glsl,
+      params: Array.isArray(parsed.params) ? (parsed.params as SceneEffect['params']) : [],
+      intensity: typeof parsed.intensity === 'number' ? parsed.intensity : 1,
+      enabled: true,
+    };
+  }
+  return { name: 'pasted-effect', glsl: body, params: [], intensity: 1, enabled: true };
 }
 
 /** The largest size with the picture's shape that fits the box. An unknown picture size fills the box. */
@@ -23,6 +50,8 @@ export function containSize(boxW: number, boxH: number, srcW: number, srcH: numb
 export interface LoadedSource {
   kind: 'image' | 'video';
   element: HTMLImageElement | HTMLVideoElement;
+  /** The original bytes, kept so the scene can be saved with its picture. */
+  blob: Blob;
   /** Stop playback and free the file. Called when another source takes its place. */
   release(): void;
 }
@@ -53,10 +82,10 @@ export function createSourceSlot<T extends { release(): void }>() {
   };
 }
 
-export function loadImage(url: string): Promise<HTMLImageElement> {
+function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.onload = () => resolve(img);
+    img.onload = () => (img.naturalWidth ? resolve(img) : reject(new Error('That image has no size of its own, so it cannot be shown.')));
     img.onerror = () => reject(new Error('That image could not be read.'));
     img.src = url;
   });
@@ -69,24 +98,30 @@ function loadVideo(url: string): Promise<HTMLVideoElement> {
     video.loop = true;
     video.playsInline = true;
     video.preload = 'auto';
-    video.onloadeddata = () => { void video.play().catch(() => {}); resolve(video); };
-    video.onerror = () => reject(new Error('That video could not be played by this browser.'));
+    const timer = setTimeout(() => reject(new Error('That video took too long to start.')), 15000);
+    video.onloadeddata = () => {
+      clearTimeout(timer);
+      if (!video.videoWidth) { reject(new Error('That file has no picture track.')); return; }
+      void video.play().catch(() => {});
+      resolve(video);
+    };
+    video.onerror = () => { clearTimeout(timer); reject(new Error('That video could not be played by this browser.')); };
     video.src = url;
   });
 }
 
-export async function loadSource(file: File): Promise<LoadedSource> {
-  const kind = kindOfFile(file.type);
-  if (kind === 'unsupported') throw new Error(UNSUPPORTED_MESSAGE);
-  const url = URL.createObjectURL(file);
+/** Turn image or video bytes into something the renderer can draw. */
+export async function loadSource(blob: Blob, kind: 'image' | 'video'): Promise<LoadedSource> {
+  const url = URL.createObjectURL(blob);
   try {
     if (kind === 'image') {
-      return { kind, element: await loadImage(url), release: () => URL.revokeObjectURL(url) };
+      return { kind, element: await loadImage(url), blob, release: () => URL.revokeObjectURL(url) };
     }
     const video = await loadVideo(url);
     return {
       kind,
       element: video,
+      blob,
       release: () => {
         video.pause();
         video.removeAttribute('src');
@@ -98,4 +133,18 @@ export async function loadSource(file: File): Promise<LoadedSource> {
     URL.revokeObjectURL(url);
     throw err;
   }
+}
+
+export function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(new Error('The file could not be read.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+export async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
+  // fetch() of a data: URL stays inside the browser; nothing leaves the machine.
+  return (await fetch(dataUrl)).blob();
 }

@@ -1,10 +1,17 @@
 import {
-  BUILTIN_EFFECTS, PRESET_PALETTES, createRenderer, defaultScene, runSelfTest,
-  type DitherMode, type Renderer, type Scene,
+  BUILTIN_EFFECTS, DITHER_MODES, EFFECT_CONTRACT, PRESET_PALETTES, buildHtml, createRenderer, defaultScene, loopSeconds,
+  mergePatch, recordVideo, renderGif, runSelfTest, validateScene,
+  type DitherMode, type Renderer, type Scene, type SceneBundle, type SceneEffect,
 } from '@vibe-curator/engine';
+import { connectAgent } from './agent';
+import type { PageApi, SceneResult } from './api';
+import playerSource from './generated/player.txt?raw';
 import { LOOKS } from './looks';
 import { buildAgentPrompt } from './prompt';
-import { UNSUPPORTED_MESSAGE, containSize, createSourceSlot, kindOfFile, loadImage, loadSource, parseHexList, type LoadedSource } from './source';
+import {
+  UNSUPPORTED_MESSAGE, blobToDataUrl, containSize, createSourceSlot, dataUrlToBlob, kindOfFile, loadSource,
+  parseHexList, parsePastedEffect, type LoadedSource,
+} from './source';
 import { button, downloadBlob, el, section, select, slider } from './ui';
 import './style.css';
 
@@ -69,6 +76,8 @@ function playground() {
   let scene: Scene = { ...defaultScene({ kind: 'image', ref: '' }), effects: structuredClone(BUILTIN_EFFECTS) };
   let customColors = '#0d0b1e, #5a2d82, #f26a5b, #fde9b8';
   let hasSource = false;
+  let lastErrors: string[] = [];
+  const agentStatus = el('p', { class: 'agent-status' });
   let sourceShape = { width: 0, height: 0 };
   let activeLook = LOOKS[0].id;
   // What the Colours menu shows. Kept apart from the scene so that choosing
@@ -85,6 +94,7 @@ function playground() {
       errors.replaceChildren();
       return true;
     }
+    lastErrors = result.errors;
     errors.replaceChildren(...result.errors.map((e) => el('p', { textContent: e })));
     return false;
   }
@@ -173,6 +183,12 @@ function playground() {
       );
     }
 
+    const tone = scene.tone ?? { brightness: 0, contrast: 0 };
+    const toneFields: Node[] = [
+      slider('Brightness', { min: -1, max: 1, step: 0.01, value: tone.brightness, format: (v) => v.toFixed(2) }, (v) => change((s) => { s.tone = { ...(s.tone ?? tone), brightness: v }; })),
+      slider('Contrast', { min: -1, max: 1, step: 0.01, value: tone.contrast, format: (v) => v.toFixed(2) }, (v) => change((s) => { s.tone = { ...(s.tone ?? tone), contrast: v }; })),
+    ];
+
     const effectFields: Node[] = scene.effects.flatMap((effect, i) => {
       const box = el('input', { type: 'checkbox', checked: effect.enabled });
       box.addEventListener('change', () => change((s) => { s.effects[i].enabled = box.checked; }, true));
@@ -183,34 +199,72 @@ function playground() {
       return rows;
     });
 
-    const savePng = button('Save PNG', async () => {
-      renderer.render(performance.now() / 1000);
-      downloadBlob(await renderer.toPNG(), 'vibe-curator.png');
-    }, 'primary');
+    const paste = el('textarea', { rows: 3, spellcheck: false, placeholder: 'Paste the effect your agent wrote' });
+    paste.setAttribute('aria-label', 'Effect from your agent');
+    const addPasted = button('Add this effect', () => {
+      try {
+        const result = api.addEffect(parsePastedEffect(paste.value));
+        if (result.ok) buildPanel();
+      } catch (err) {
+        errors.replaceChildren(el('p', { textContent: err instanceof Error ? err.message : String(err) }));
+      }
+    });
     const copyPrompt = button('Copy prompt for your agent', () => copy(copyPrompt, buildAgentPrompt(scene)));
+
+    const save = (label: string, format: string, filename: string, busy = 'Working…') => {
+      const b: HTMLButtonElement = button(label, async () => {
+        b.disabled = true;
+        const original = b.textContent;
+        b.textContent = busy;
+        try {
+          downloadBlob(await api.exportAs(format), filename);
+        } catch (err) {
+          errors.replaceChildren(el('p', { textContent: err instanceof Error ? err.message : String(err) }));
+        } finally {
+          b.textContent = original;
+          b.disabled = !hasSource;
+        }
+      }, format === 'png' ? 'primary' : '');
+      b.disabled = !hasSource;
+      return b;
+    };
+    const base = (scene.source.ref.split(/[\\/]/).pop() ?? '').replace(/\.[^.]+$/, '') || 'vibe-curator';
     const copyScene = button('Copy scene', () => copy(copyScene, JSON.stringify(scene, null, 2)));
 
     panel.replaceChildren(
       el('header', {}, [
         el('h1', { textContent: 'Vibe Curator' }),
         el('p', { class: 'sub', textContent: 'Turn any picture or clip into a living, dithered scene. Everything runs in this tab.' }),
+        agentStatus,
       ]),
       section('Look', [looks]),
+      section('Tone', toneFields),
       section('Dither', ditherFields),
       section('Colours', paletteFields),
       section('Motion', motionFields),
-      section('Effects', effectFields),
+      section('Effects', [...effectFields, copyPrompt, paste, addPasted]),
       errors,
-      el('div', { class: 'actions' }, [savePng, copyPrompt, copyScene, button('Use another file', () => picker.click())]),
+      section('Save', [
+        el('div', { class: 'actions' }, [
+          save('Save PNG', 'png', `${base}.png`),
+          save('Save GIF loop', 'gif', `${base}.gif`),
+          save('Save video loop', 'video', `${base}.webm`, 'Recording…'),
+          save('Save as a web page', 'html', `${base}.html`),
+          save('Save scene file', 'scene', `${base}.vibe.json`),
+          copyScene,
+          button('Use another file', () => picker.click()),
+        ]),
+      ]),
     );
   }
 
   // --- source loading -------------------------------------------------------
-  const picker = el('input', { type: 'file', accept: 'image/*,video/*', hidden: true });
+  const picker = el('input', { type: 'file', accept: 'image/*,video/*,.json,application/json', hidden: true });
   const notice = el('p', { class: 'notice' });
   notice.setAttribute('role', 'alert');
   const dropZone = el('div', { class: 'drop' }, [
     el('p', { class: 'drop-title', textContent: 'Drop an image or video' }),
+    el('p', { class: 'sub', textContent: 'or a .vibe.json scene file' }),
     el('div', { class: 'drop-actions' }, [
       button('Try the sample', () => void useSample(), 'primary'),
       button('Choose a file', () => picker.click()),
@@ -219,17 +273,16 @@ function playground() {
   ]);
   stage.append(dropZone, picker);
 
-  function useSource(loaded: LoadedSource, name: string) {
+  function show(loaded: LoadedSource) {
     renderer.setSource(loaded.element);
     const e = loaded.element;
     sourceShape = e instanceof HTMLVideoElement
       ? { width: e.videoWidth, height: e.videoHeight }
       : { width: e.naturalWidth, height: e.naturalHeight };
     hasSource = true;
-    fit();
     dropZone.hidden = true;
     notice.textContent = '';
-    change((s) => { s.source = { kind: loaded.kind, ref: name }; }, true);
+    fit();
   }
 
   function report(message: string) {
@@ -238,23 +291,135 @@ function playground() {
     dropZone.classList.toggle('over-picture', hasSource);
   }
 
-  async function load(name: string, start: () => Promise<LoadedSource>) {
-    const token = slot.begin();
+  const current = (): SceneResult => ({ ok: true, scene: structuredClone(scene) });
+  const refused = (errs: string[]): SceneResult => ({ ok: false, errors: errs });
+
+  /** Everything the page can do. The panel and the agent plugin both go through this. */
+  const api: PageApi = {
+    async loadBlob(blob, kind, name, lookId, ref) {
+      const token = slot.begin();
+      const loaded = await loadSource(blob, kind);
+      if (!slot.accept(token, loaded)) return refused(['Another file was opened before this one finished loading.']);
+      show(loaded);
+      const look = LOOKS.find((l) => l.id === lookId);
+      const next = structuredClone(look ? look.apply(scene) : scene);
+      next.source = { kind, ref: ref ?? name };
+      if (look) activeLook = look.id;
+      const ok = apply(next);
+      if (ok) paletteChoice = choiceOf(scene.palette);
+      buildPanel();
+      return ok ? current() : refused(lastErrors);
+    },
+
+    async openBundle(input) {
+      const bundle = input as SceneBundle;
+      if (!bundle || bundle.version !== 1 || !bundle.source?.dataUrl || !bundle.scene) {
+        return refused(['That file is not a Vibe Curator scene file.']);
+      }
+      const checked = validateScene(bundle.scene);
+      if (!checked.ok) return checked;
+      const kind = bundle.source.kind === 'video' ? 'video' : 'image';
+      const token = slot.begin();
+      const loaded = await loadSource(await dataUrlToBlob(bundle.source.dataUrl), kind);
+      if (!slot.accept(token, loaded)) return refused(['Another file was opened before this one finished loading.']);
+      show(loaded);
+      return api.setScene(checked.scene);
+    },
+
+    getScene: current,
+
+    setScene(next) {
+      const ok = apply(next as Scene);
+      if (ok) paletteChoice = choiceOf(scene.palette);
+      buildPanel();
+      return ok ? current() : refused(lastErrors);
+    },
+
+    patchScene(patch) {
+      return api.setScene(mergePatch(scene, patch));
+    },
+
+    addEffect(input) {
+      const effect = input as SceneEffect;
+      const check = renderer.checkEffect(String(effect?.glsl ?? ''));
+      if (!check.ok) {
+        const errs = [`The effect did not compile:\n${check.log}`];
+        errors.replaceChildren(...errs.map((e) => el('p', { textContent: e })));
+        return refused(errs);
+      }
+      const next = structuredClone(scene);
+      const entry: SceneEffect = { name: effect.name || 'effect', glsl: effect.glsl, params: effect.params ?? [], intensity: effect.intensity ?? 1, enabled: true };
+      const same = next.effects.findIndex((e) => e.name === entry.name);
+      if (same >= 0) next.effects[same] = entry; // an agent refining its effect replaces it
+      else next.effects.push(entry);
+      return api.setScene(next);
+    },
+
+    async screenshot() {
+      if (!hasSource) throw new Error('There is no picture yet. Create a scene first.');
+      renderer.render(performance.now() / 1000);
+      return renderer.toPNG(Math.max(1, Math.floor(1024 / renderer.readGrid().width)));
+    },
+
+    async exportAs(format, options) {
+      if (!hasSource) throw new Error('There is no picture yet. Create a scene first.');
+      renderer.render(performance.now() / 1000);
+      if (format === 'png') return renderer.toPNG(options?.scale);
+      if (format === 'gif') return renderGif(renderer, options);
+      if (format === 'video' || format === 'webm' || format === 'mp4') return recordVideo(renderer, options);
+      const held = slot.current();
+      if (!held) throw new Error('There is no picture yet. Create a scene first.');
+      const bundle: SceneBundle = { version: 1, scene: structuredClone(scene), source: { kind: held.kind, dataUrl: await blobToDataUrl(held.blob) } };
+      if (format === 'html') return new Blob([buildHtml(bundle, playerSource)], { type: 'text/html' });
+      if (format === 'scene') return new Blob([JSON.stringify(bundle)], { type: 'application/json' });
+      throw new Error(`Unknown format "${format}". Use png, gif, video, html or scene.`);
+    },
+
+    describe() {
+      return {
+        looks: LOOKS.map((l) => ({ id: l.id, label: l.label })),
+        ditherModes: DITHER_MODES,
+        palettes: PRESET_PALETTES,
+        builtInEffects: BUILTIN_EFFECTS.map((e) => ({ name: e.name, params: e.params })),
+        loopSeconds: loopSeconds(scene),
+        effectContract: EFFECT_CONTRACT,
+        sceneFields: {
+          'motion.kind': 'none | drift | flow', 'motion.amount': '0 to 0.2', 'motion.speed': '0 to 4',
+          'dither.grid': 'whole number 16 to 1024 (pixels across)', 'dither.strength': '0 to 1', 'dither.animate': '0 to 1',
+          'dither.cell': '2 to 32 (halftone dot size)', 'dither.angle': '0 to 180 (halftone)',
+          'palette': '{kind:"preset",name} | {kind:"custom",colors:["#rrggbb",...2 to 16]} | {kind:"auto",count:2 to 16}',
+          'tone.brightness': '-1 to 1', 'tone.contrast': '-1 to 1',
+          'effects[]': '{name, glsl, params:[{label,min,max,value}] up to 4, intensity 0 to 1, enabled}; at most 8',
+        },
+      };
+    },
+  };
+
+  async function guarded(work: () => Promise<SceneResult>) {
     try {
-      const loaded = await start();
-      if (slot.accept(token, loaded)) useSource(loaded, name);
+      const result = await work();
+      if (!result.ok) report(result.errors.join(' '));
     } catch (err) {
-      if (slot.isLatest(token)) report(err instanceof Error ? err.message : String(err));
+      report(err instanceof Error ? err.message : String(err));
     }
   }
 
   async function useFile(file: File) {
-    if (kindOfFile(file.type) === 'unsupported') { report(UNSUPPORTED_MESSAGE); return; }
-    await load(file.name, () => loadSource(file));
+    const kind = kindOfFile(file.type, file.name);
+    if (kind === 'unsupported') { report(UNSUPPORTED_MESSAGE); return; }
+    if (kind === 'scene') {
+      await guarded(async () => {
+        let parsed: unknown;
+        try { parsed = JSON.parse(await file.text()); } catch { return refused(['That file is not a Vibe Curator scene file.']); }
+        return api.openBundle(parsed);
+      });
+      return;
+    }
+    await guarded(() => api.loadBlob(file, kind, file.name));
   }
 
   async function useSample() {
-    await load('sample.png', async () => ({ kind: 'image', element: await loadImage('./sample.png'), release: () => {} }));
+    await guarded(async () => api.loadBlob(await (await fetch('./sample.png')).blob(), 'image', 'sample.png'));
   }
 
   picker.addEventListener('change', () => {
@@ -297,6 +462,9 @@ function playground() {
 
   apply(LOOKS[0].apply(scene));
   buildPanel();
+
+  const agentToken = new URLSearchParams(location.hash.slice(1)).get('agent');
+  if (agentToken) connectAgent(agentToken, api, (text) => { agentStatus.textContent = text; });
 }
 
 if (new URLSearchParams(location.search).has('selftest')) void selfTest();

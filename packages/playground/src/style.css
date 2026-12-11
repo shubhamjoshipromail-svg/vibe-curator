@@ -45,7 +45,12 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .look { text-align: left; font-size: 13px; }
 .look.active { border-color: var(--ink); background: var(--faint); }
 
-.actions { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
+.actions { display: flex; flex-direction: column; gap: 8px; }
+button:disabled { opacity: 0.4; cursor: default; }
+textarea { width: 100%; padding: 8px 10px; color: var(--ink); background: rgba(236, 230, 221, 0.05); border: 1px solid var(--line); border-radius: 8px; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; }
+.agent-status:empty { display: none; }
+.agent-status { margin: 8px 0 0; font-size: 12px; color: var(--ink); }
+.agent-status::before { content: '● '; color: #7fd18b; }
 .errors:empty { display: none; }
 .errors { padding: 10px 12px; border: 1px solid var(--warn); border-radius: 8px; color: var(--warn); font-size: 12px; line-height: 1.5; }
 .errors p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
