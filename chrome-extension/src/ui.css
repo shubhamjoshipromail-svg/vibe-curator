@@ -95,3 +95,12 @@ button:disabled { cursor: wait; opacity: .62; }
 .popup-status { color: #ffccb7; margin-top: 8px; }
 .vibe-disabled .scene-image, .vibe-disabled .scene-wash, .vibe-disabled .ambient-orb, .vibe-disabled .scene-copy { display: none; }
 .vibe-disabled { background: #11131a; }
+
+/* Scene files: a locally made scene plays in place of the built-in picture. */
+.local-scene { inset: 0; position: absolute; z-index: -3; }
+.local-scene canvas { display: block; height: 100%; image-rendering: pixelated; width: 100%; }
+.has-local-scene .scene-image, .has-local-scene .scene-wash, .has-local-scene .ambient-orb, .has-local-scene .scene-copy { display: none; }
+.vibe-disabled .local-scene, .vibe-disabled .scene-file { display: none; }
+.scene-file { bottom: 14px; display: flex; gap: 8px; left: 16px; opacity: .55; position: absolute; transition: opacity .2s; }
+.scene-file:hover, .scene-file:focus-within { opacity: 1; }
+.scene-file button { background: color-mix(in srgb, var(--surface, #111) 70%, transparent); border: 1px solid color-mix(in srgb, var(--text, #fff) 22%, transparent); border-radius: 999px; color: var(--text, #dff6f4); cursor: pointer; font: inherit; font-size: 12px; padding: 6px 12px; }

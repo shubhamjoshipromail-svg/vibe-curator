@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { defaultScene } from '../../packages/engine/src/scene';
+import { MAX_SCENE_FILE_CHARS, checkSceneFile } from '../src/local-scene';
+
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
+const good = (dataUrl = PNG, kind: 'image' | 'video' = 'image') =>
+  JSON.stringify({ version: 1, scene: defaultScene({ kind, ref: 'koi.png' }), source: { kind, dataUrl } });
+
+describe('scene files on the new tab', () => {
+  it('accepts a scene file made by the playground or the plugin', () => {
+    const result = checkSceneFile(good());
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.bundle.scene.dither.mode).toBe('bayer4');
+    expect(checkSceneFile(good('data:video/webm;base64,GkXfo0AgQoaBAUL3', 'video')).ok).toBe(true);
+  });
+
+  it('refuses anything that is not a scene file, in plain words', () => {
+    for (const text of ['', 'not json', '[]', '{"version":2}', JSON.stringify({ version: 1, scene: {}, source: { kind: 'image', dataUrl: PNG } })]) {
+      const result = checkSceneFile(text);
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error).toMatch(/scene file|scene in this file/i);
+    }
+  });
+
+  it('refuses pictures that can carry scripts or come from the network', () => {
+    for (const url of ['data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=', 'data:text/html;base64,PGh0bWw+', 'https://example.com/a.png', 'blob:abc', 'data:image/png,notbase64']) {
+      expect(checkSceneFile(good(url)).ok).toBe(false);
+    }
+  });
+
+  it('refuses a file too large to keep', () => {
+    const result = checkSceneFile(good(`data:image/png;base64,${'A'.repeat(MAX_SCENE_FILE_CHARS)}`));
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toMatch(/too large/);
+  });
+
+  it('passes on every problem in the scene itself', () => {
+    const bundle = JSON.parse(good());
+    bundle.scene.dither.grid = 5;
+    const result = checkSceneFile(JSON.stringify(bundle));
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain('dither.grid');
+  });
+});
