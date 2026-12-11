@@ -1,0 +1,47 @@
+# Publishes the playground as a static page on GitHub Pages.
+# One-time setup: repository Settings -> Pages -> Source: "GitHub Actions".
+name: Playground on GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ['packages/engine/**', 'packages/playground/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: packages/engine
+      - run: npm test
+        working-directory: packages/engine
+      - run: npm ci
+        working-directory: packages/playground
+      - run: npm test && npm run build
+        working-directory: packages/playground
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: packages/playground/dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

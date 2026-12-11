@@ -1,0 +1,11 @@
+{
+  "name": "vibe-curator",
+  "owner": { "name": "Vibe Curator" },
+  "plugins": [
+    {
+      "name": "vibe-curator",
+      "source": "./packages/plugin",
+      "description": "Turn any picture or clip into a living, dithered scene. Your agent writes the look and the shader effects; everything renders on your machine."
+    }
+  ]
+}

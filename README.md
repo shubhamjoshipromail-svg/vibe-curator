@@ -1,5 +1,104 @@
 # Vibe Curator
 
+**Turn any picture or clip into a living, dithered scene. Free, open source, and it runs entirely on your machine.**
+
+![A photo of two fish turned into an animated 8-colour dithered loop](docs/media/hero.gif)
+
+Drop in an image or a video. Pick a look: 1-bit Bayer, blue noise, newsprint
+dots, Atkinson, a handheld-console palette, or colours pulled from the picture
+itself. Add movement. Then save it as a PNG, a GIF loop, a video, or one HTML
+file that plays by itself.
+
+Want a look that does not exist yet? Ask your own coding agent (Claude Code,
+Codex, Cursor, or a local model). It writes the shader, looks at the result,
+and keeps going until it matches what you described. Vibe Curator needs no API
+key and has no account, no server and no upload.
+
+## Three ways to use it
+
+### 1. In the browser, no install
+
+Open the playground, drop a file, pick a look, save.
+
+- Hosted: `https://shubhamjoshipromail-svg.github.io/vibe-curator/` (once GitHub Pages is switched on for this repository)
+- From a clone, no build needed:
+
+```bash
+node packages/plugin/bin/vibe-curator.mjs --open
+```
+
+### 2. With your agent
+
+Your agent gets seven tools: create a scene from a file, change it, add an
+effect it wrote, take a screenshot to check its own work, and export. A browser
+tab on your machine does the rendering.
+
+**Claude Code**
+
+```
+/plugin install vibe-curator --marketplace shubhamjoshipromail-svg/vibe-curator
+```
+
+**Codex, Cursor, and anything else that speaks MCP** — clone this repository
+and point the agent at the server. It has no dependencies to install.
+
+```bash
+codex mcp add vibe-curator -- node /absolute/path/to/vibe-curator/packages/plugin/bin/vibe-curator.mjs
+```
+
+```json
+{ "mcpServers": { "vibe-curator": { "command": "node", "args": ["/absolute/path/to/vibe-curator/packages/plugin/bin/vibe-curator.mjs"] } } }
+```
+
+Then just ask:
+
+> Take ~/Pictures/harbour.jpg and make it look like a rainy night on an old
+> handheld console. Save it as a GIF.
+
+It works with local models too. A model that cannot see images can still set
+looks and write effects; it just cannot check the screenshot itself.
+
+### 3. As your new tab
+
+The [Vibe Curator Chrome extension](https://chromewebstore.google.com/detail/vibe-curator/niamjnjkmfnlpcejieffodipboacfdnm)
+can play a scene you made. Save a scene file (`.vibe.json`) from the playground
+or ask your agent to export one, open a new tab, and choose **Use a scene
+file**. The scene stays on that device. Scene-file support is in extension
+source version 0.2.0; until that version is on the store,
+[load it unpacked](chrome-extension/README.md#load-the-unpacked-extension).
+
+## What is in the box
+
+| | |
+|---|---|
+| **Dithering** | Bayer 2×2, 4×4, 8×8, blue noise, halftone dots, Floyd–Steinberg, Atkinson. All of them keep the picture's brightness: a region that reflects 30% light gets 30% lit pixels. |
+| **Colour** | Six preset palettes, your own list of 2 to 16 colours, or colours picked from the picture. Colours are matched the way eyes judge them (OKLab). |
+| **Tone** | Brightness and contrast before the dither, for dark pictures. |
+| **Movement** | Gentle drift or flow for stills, shimmering grain, and video as a source. |
+| **Effects** | Seven built in, and any number written by an agent as one small GLSL function. Effects are checked before they run. |
+| **Export** | PNG, looping GIF, video, a single self-playing HTML file, and a reopenable scene file. |
+
+![The same photo in 1-bit Atkinson](docs/media/atkinson.png)
+
+## How it is built
+
+- [`packages/engine`](packages/engine) — the renderer. TypeScript, raw WebGL2, no dependencies.
+- [`packages/playground`](packages/playground) — the page.
+- [`packages/plugin`](packages/plugin) — the agent plugin: a small local server and the tools. No dependencies.
+- [`chrome-extension`](chrome-extension) — the New Tab extension.
+
+Working on it, or pointing an agent at it? Read [AGENTS.md](AGENTS.md).
+
+Licensed under [MIT](LICENSE).
+
+---
+
+# The original studio (v1)
+
+Everything below describes the first Vibe Curator: the hosted studio with
+image, music and effect generation, the Market and the Player. It is still in
+this repository, still builds, and is unchanged by the work above.
+
 ### An AI-native creative environment for turning an idea, image, or video into a living audiovisual world.
 
 **Live app:** <https://vibe-curator-production.up.railway.app>

@@ -23,7 +23,7 @@ const obj = (properties, required = []) => ({ type: 'object', properties, requir
 export const TOOLS = [
   { name: 'create_scene',
     description: 'Start a scene from an image, a video, or a saved .vibe.json scene file on this machine, and show it in the preview tab (opened in the browser if needed). Returns the scene document. Call get_guide first if you have not seen the looks and fields.',
-    inputSchema: obj({ path: { type: 'string', description: 'Absolute path to the file.' }, look: { type: 'string', description: 'Optional starting look id from get_guide, e.g. "bayer-1bit" or "dusk8".' } }, ['path']) },
+    inputSchema: obj({ path: { type: 'string', description: 'Absolute path to the file.' }, look: { type: 'string', description: 'Optional starting look id from get_guide, e.g. "bayer-1bit" or "dusk".' } }, ['path']) },
   { name: 'get_scene', description: 'Return the current scene document.', inputSchema: obj({}) },
   { name: 'update_scene',
     description: 'Change the scene with a JSON merge patch: send only the fields to change, e.g. {"dither":{"mode":"atkinson","grid":240},"tone":{"brightness":0.3}}. Arrays replace whole. If anything is out of range nothing changes and every problem is listed.',

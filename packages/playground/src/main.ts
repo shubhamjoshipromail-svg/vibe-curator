@@ -297,11 +297,12 @@ function playground() {
   /** Everything the page can do. The panel and the agent plugin both go through this. */
   const api: PageApi = {
     async loadBlob(blob, kind, name, lookId, ref) {
+      const look = LOOKS.find((l) => l.id === lookId);
+      if (lookId && !look) return refused([`There is no look called "${lookId}". Use one of: ${LOOKS.map((l) => l.id).join(', ')}.`]);
       const token = slot.begin();
       const loaded = await loadSource(blob, kind);
       if (!slot.accept(token, loaded)) return refused(['Another file was opened before this one finished loading.']);
       show(loaded);
-      const look = LOOKS.find((l) => l.id === lookId);
       const next = structuredClone(look ? look.apply(scene) : scene);
       next.source = { kind, ref: ref ?? name };
       if (look) activeLook = look.id;

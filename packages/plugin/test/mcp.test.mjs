@@ -37,9 +37,9 @@ test('create_scene offers the file to the page and reports the scene', async () 
   const file = join(dir, 'koi.png');
   writeFileSync(file, 'x');
   const f = fake();
-  const res = await call(createMcp(f.bridge), 'create_scene', { path: file, look: 'dusk8' });
+  const res = await call(createMcp(f.bridge), 'create_scene', { path: file, look: 'dusk' });
   assert.equal(res.result.isError, undefined);
-  assert.deepEqual(f.sent[0], { type: 'load', fileUrl: '/agent/file/id-of-koi.png', kind: 'image', name: 'koi.png', look: 'dusk8', ref: file });
+  assert.deepEqual(f.sent[0], { type: 'load', fileUrl: '/agent/file/id-of-koi.png', kind: 'image', name: 'koi.png', look: 'dusk', ref: file });
   assert.match(res.result.content[0].text, /"version": 1/);
 });
 

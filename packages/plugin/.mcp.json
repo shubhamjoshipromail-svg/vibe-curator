@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "vibe-curator": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/bin/vibe-curator.mjs"]
+    }
+  }
+}
