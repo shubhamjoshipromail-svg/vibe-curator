@@ -71,6 +71,65 @@ export const EFFECT_CONTRACT: string = [
   "notes, and a short kebab-case identifier in name.",
 ].join('\n');
 
+/** A small complete scene that does the things the contract asks for. Sliders: Fish, Swim speed, Light. */
+const SCENE_EXAMPLE = `
+float fbm(vec2 p) {
+  float a = 0.5, v = 0.0;
+  for (int i = 0; i < 4; i++) { v += a * noise21(p); p = p * 2.03 + vec2(17.0, 9.0); a *= 0.5; }
+  return v;
+}
+
+// Fish i at time t. Returns the distance to its body; l is the point in the fish's own space
+// (l.x runs tail -1 to nose +1), so markings drawn with l bend with the fish.
+float fish(vec2 p, float i, float t, out vec2 l) {
+  float h = hash11(i * 7.31 + 1.0), g = hash11(i * 3.17 + 5.0);
+  float a = t * (0.10 + 0.07 * h) + h * 6.283;
+  vec2 c = vec2(cos(a) * (0.40 + 0.25 * g), sin(a) * (0.20 + 0.12 * h) + 0.06 * cos(a * 1.7));
+  float b = a + 0.03;
+  vec2 ahead = vec2(cos(b) * (0.40 + 0.25 * g), sin(b) * (0.20 + 0.12 * h) + 0.06 * cos(b * 1.7));
+  vec2 dir = normalize(ahead - c);
+  float size = 0.08 + 0.05 * g;
+  vec2 q = p - c;
+  l = vec2(dot(q, dir), dot(q, vec2(-dir.y, dir.x))) / size;
+  // The swimming wave: travels head to tail and grows toward the tail.
+  float back = smoothstep(0.7, -1.8, l.x);
+  l.y += sin(l.x * 2.6 + t * 4.0 + i * 2.1) * 0.22 * back * back;
+  float x = clamp(l.x, -1.0, 1.0);
+  float w = 0.29 * sqrt(max(0.0, 1.0 - x * x)) * mix(0.42, 1.0, smoothstep(-1.0, 0.25, x)) + 0.035;
+  float body = length(vec2(l.x - x, max(abs(l.y) - w, 0.0))) + min(abs(l.y) - w, 0.0);
+  float u = clamp((-0.92 - l.x) / 0.85, 0.0, 1.0);
+  float tail = max(abs(l.y) - (0.07 + 0.40 * u), max(-0.92 - l.x - 0.85, l.x + 0.92));
+  return min(body, tail) * size;
+}
+
+vec4 scene(vec2 uv) {
+  vec2 p = (uv - 0.5) * vec2(uResolution.x / uResolution.y, 1.0);
+  float px = 1.5 / uResolution.y;
+  float t = uTime * uP1;
+  // Far layer: a mottled floor, darker at the edges.
+  vec3 col = mix(vec3(0.015, 0.085, 0.10), vec3(0.05, 0.25, 0.26), fbm(p * 3.0 + 4.0)) * (1.0 - 0.55 * dot(p, p));
+  vec2 l;
+  // Shadows first, offset away from the light, so no fish shadows another.
+  for (int i = 0; i < 6; i++) {
+    if (float(i) < uP0) { col *= 1.0 - 0.45 * smoothstep(0.02, -0.01, fish(p - vec2(0.018, 0.026), float(i), t, l)); }
+  }
+  for (int i = 0; i < 6; i++) {
+    if (float(i) < uP0) {
+      float d = fish(p, float(i), t, l);
+      float blot = noise21(l * vec2(1.7, 2.6) + float(i) * 13.0);
+      vec3 skin = mix(vec3(0.96, 0.93, 0.86), vec3(0.95, 0.36, 0.08), smoothstep(0.42, 0.52, blot));
+      skin *= 1.08 - 0.45 * pow(abs(l.y) / 0.3, 2.0);                                              // rounded back
+      skin = mix(skin, vec3(0.06), smoothstep(0.05, 0.03, length(vec2(l.x - 0.70, abs(l.y) - 0.14))));  // eyes
+      col = mix(col, skin, smoothstep(px, -px, d));
+    }
+  }
+  // Near layer: light on the water, two noises sliding against each other.
+  float c1 = fbm(p * 2.6 + vec2(t * 0.05, -t * 0.03)), c2 = fbm(p * 2.6 + vec2(-t * 0.04, t * 0.045) + 7.0);
+  col += vec3(0.55, 0.85, 0.75) * pow(1.0 - abs(c1 - c2) * 2.2, 9.0) * 0.45 * uP2 * (0.7 + 0.5 * uEnergy);
+  return vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`.trim();
+
 /**
  * The contract for a generated scene: a whole picture made by code, with no
  * photo underneath. Handed to agents by the plugin and by the page.
@@ -93,7 +152,7 @@ export const SCENE_CONTRACT: string = [
   "    uniform vec2  uResolution;    // size in pixels of the picture you are drawing",
   "    uniform float uEnergy;        // slow 0..1 swell; follows the sound once it is started",
   "    uniform float uP0, uP1, uP2, uP3;  // your sliders, described in params",
-  "    vec3  palette(int i)   // the scene's colours, index 0..7, dark to light",
+  "    vec3  palette(int i)   // the palette the picture is reduced to. Rarely useful here; see Colour",
   "    float audio(int i)     // sound spectrum band 0..7, each 0..1; all 0 until sound is started",
   "    float hash11(float), hash21(vec2), noise21(vec2)   // value noise, 0..1",
   "",
@@ -123,8 +182,9 @@ export const SCENE_CONTRACT: string = [
   "- Design for the dither. Large shapes and strong differences in brightness survive a 200-pixel",
   "  grid and four colours; hairlines, tiny text and subtle gradients turn to mud. Aim for a clear",
   "  dark, a clear light and one or two tones between. Check the screenshot at the real grid.",
-  "- Colour: return real colours and let the palette reduce them, or build straight from palette(0..7)",
-  "  so the picture follows whichever palette the person picks. Do not invent a rainbow.",
+  "- Colour: Return real colours of your own, chosen like a painter: a dark, a light, two or three",
+  "  related hues and one accent. Do NOT build the picture from palette(): by default the palette is",
+  "  picked FROM your picture, so a picture made of palette() comes out grey. Not a rainbow either.",
   "- Motion is for hours of looking. Slow, continuous, never repeating on a short obvious cycle:",
   "  mix two or three sine waves with unrelated periods, or drive paths with noise21 of time.",
   "  No flashing, no fast strobing.",
@@ -133,6 +193,12 @@ export const SCENE_CONTRACT: string = [
   "- Expose two to four sliders people will actually want (\"Fish\", \"Current\", \"Bloom speed\",",
   "  \"Depth of water\") and use every one of them. Use uEnergy and audio() only to add to motion",
   "  that already exists.",
+  "",
+  "A WORKED EXAMPLE, to show the level expected: not to copy. Note the body that bends, the shadow",
+  "drawn before the fish, the light that never repeats, and that every slider is used.",
+  "",
+  ...SCENE_EXAMPLE.split('\n').map((line) => `    ${line}`),
+  "    // end of example",
   "",
   "Return the code in glsl, the sliders in params (label, min, max, value), and a short name.",
 ].join('\n');

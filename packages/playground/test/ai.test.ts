@@ -260,3 +260,16 @@ describe('creating a whole scene from a description', () => {
     expect(out.attempts).toBe(2);
   });
 });
+
+describe('the model that writes whole scenes', () => {
+  const s = { ...emptySettings(), keys: { anthropic: 'k' } };
+  const body = (call: { init: RequestInit }) => JSON.parse(String(call.init.body));
+  it('is a stronger one than the model for small jobs, and can be overridden', () => {
+    const req = { system: 's', user: 'u', schema: {} };
+    expect(body(buildTextCall('anthropic', s, req)).model).toBe('claude-haiku-5-5');
+    const scene = body(buildTextCall('anthropic', s, { ...req, job: 'scene' }));
+    expect(scene.model).toBe('claude-opus-5-5');
+    expect(scene.max_tokens).toBe(32000);
+    expect(body(buildTextCall('anthropic', { ...s, models: { 'anthropic.scene': 'claude-sonnet-5-5' } }, { ...req, job: 'scene' })).model).toBe('claude-sonnet-5-5');
+  });
+});

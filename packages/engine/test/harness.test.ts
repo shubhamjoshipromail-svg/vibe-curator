@@ -97,3 +97,12 @@ describe('generated scene code', () => {
     expect(SCENE_CONTRACT).toMatch(/for \(int i = 0; i < N; i\+\+\)/);
   });
 });
+
+describe('the scene contract', () => {
+  it('warns that the palette is picked from the picture, and shows a worked example that passes the guard', () => {
+    expect(SCENE_CONTRACT).toMatch(/Return real colours/);
+    const example = SCENE_CONTRACT.slice(SCENE_CONTRACT.indexOf('float fbm('), SCENE_CONTRACT.indexOf('// end of example'));
+    expect(example).toMatch(/vec4 scene\(vec2 uv\)/);
+    expect(guardEffectSource(example, 'scene')).toEqual({ ok: true, errors: [] });
+  });
+});

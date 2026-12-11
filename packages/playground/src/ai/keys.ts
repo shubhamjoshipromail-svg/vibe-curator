@@ -14,6 +14,8 @@ export type MusicProvider = 'gemini' | 'elevenlabs';
 /** Which model each job uses. Models change often, so every one can be overridden in the Keys dialog. */
 export const DEFAULT_MODELS = {
   'anthropic.text': 'claude-haiku-5-5',
+  // Writing a whole picture as code is the hardest job here; a small model draws blobs.
+  'anthropic.scene': 'claude-opus-5-5',
   'openai.text': 'gpt-5.6-luna',
   'gemini.text': 'gemini-flash-latest',
   'openai.image': 'gpt-image-2',

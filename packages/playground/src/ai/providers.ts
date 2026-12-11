@@ -12,6 +12,8 @@ export interface TextRequest {
   /** JSON Schema of the answer. Every property required, no extra properties: the strict form all providers accept. */
   schema: object;
   image?: { mime: string; base64: string };
+  /** A whole generated scene is long, hard code: it gets the stronger model and more room. */
+  job?: 'scene';
 }
 export interface Media { mime: string; base64: string }
 
@@ -29,8 +31,8 @@ export function buildTextCall(provider: TextProvider, s: AiSettings, req: TextRe
       // Anthropic asks browsers to say they mean it: the key is the person's own, kept on their device.
       'anthropic-dangerous-direct-browser-access': 'true',
     }, {
-      model: modelFor(s, 'anthropic.text'),
-      max_tokens: 16000,
+      model: modelFor(s, req.job === 'scene' ? 'anthropic.scene' : 'anthropic.text'),
+      max_tokens: req.job === 'scene' ? 32000 : 16000,
       system: req.system,
       output_config: { format: { type: 'json_schema', schema: req.schema } },
       messages: [{ role: 'user', content: [

@@ -97,7 +97,7 @@ export function createAi(host: AiHost, store: Pick<Storage, 'getItem' | 'setItem
     }
   }
 
-  async function ask(req: { system: string; user: string; schema: object; image?: Media }, signal?: AbortSignal): Promise<string> {
+  async function ask(req: { system: string; user: string; schema: object; image?: Media; job?: 'scene' }, signal?: AbortSignal): Promise<string> {
     const s = settings();
     const provider = capabilities(s).text;
     if (!provider) throw new Error(NEED_TEXT);
@@ -127,7 +127,7 @@ export function createAi(host: AiHost, store: Pick<Storage, 'getItem' | 'setItem
     const open = host.scene();
     const previous = change && open?.source.kind === 'generated' && open.generator ? { name: open.source.ref, glsl: open.generator.glsl, params: open.generator.params } : undefined;
     const result = await createGeneratedScene({ prompt: prompt.trim(), previous }, {
-      ask: (system, user) => ask({ system, user, schema: EFFECT_SCHEMA }, signal),
+      ask: (system, user) => ask({ system, user, schema: EFFECT_SCHEMA, job: 'scene' }, signal),
       check: host.checkGenerator,
       onAttempt: (n) => { if (n > 1) progress(`It did not compile. Asking for a fix (try ${n} of 3)…`); },
     });

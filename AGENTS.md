@@ -199,6 +199,9 @@ scripts; `tests/manifest.test.ts` checks that.
   Veo models were not available to check against.
 - Model names are defaults in `ai/keys.ts` and will go stale; people can
   override each under Keys → Models.
+- Writing a whole generated scene uses its own, stronger model slot
+  (`anthropic.scene`). A small model compiles but draws blobs; checked live.
+  OpenAI and Gemini use their one text model for scenes and were not checked.
 
 - Sound cannot start by itself; browsers require a press. Exported GIFs and
   videos are silent.
