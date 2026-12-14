@@ -158,3 +158,33 @@ details h3:first-child { margin-top: 0; }
 .ai-dialog summary { cursor: pointer; color: var(--dim); font-size: 13px; }
 .row.nowrap { flex-wrap: nowrap; }
 .row.end { justify-content: flex-end; }
+
+/* --- the pitch on the home page ---------------------------------------------- */
+.brand { margin: 0 0 6px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+.home-head h1 { max-width: 20ch; font-size: clamp(28px, 4.2vw, 44px); line-height: 1.08; }
+.home-head .sub { max-width: 62ch; margin-top: 10px; font-size: 14px; }
+.hero { margin-top: 22px; max-width: 860px; }
+.ask { display: flex; gap: 10px; align-items: stretch; }
+.ask-text { flex: 1; padding: 14px 16px; color: var(--ink); background: rgba(236, 230, 221, 0.06); border: 1px solid var(--line); border-radius: 12px; font: inherit; font-size: 16px; line-height: 1.4; resize: none; }
+.ask-text:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.ask button { padding: 0 22px; font-size: 15px; border-radius: 12px; }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin: 16px 0 0; padding: 0; list-style: none; counter-reset: step; color: var(--dim); font-size: 13px; line-height: 1.5; }
+.steps li { counter-increment: step; padding-top: 10px; border-top: 1px solid var(--line); }
+.steps li::before { content: counter(step); display: block; font-size: 11px; color: var(--dim); }
+.steps strong { color: var(--ink); font-weight: 600; }
+@media (max-width: 720px) { .steps { grid-template-columns: 1fr; } .ask { flex-direction: column; } .ask button { padding: 12px; } }
+
+/* --- the making of a scene ---------------------------------------------------- */
+.ai-dialog.wide { width: min(760px, calc(100vw - 32px)); }
+.making-body { display: flex; flex-direction: column; gap: 12px; }
+.making { display: flex; flex-direction: column; gap: 12px; }
+.making-ask { margin: 0; font-size: 14px; color: var(--ink); }
+.making-step { display: flex; flex-direction: column; gap: 4px; padding-left: 12px; border-left: 2px solid var(--line); }
+.making-step strong { font-size: 13px; font-weight: 600; }
+.making-step p { margin: 0; }
+.making-frames { width: 100%; border-radius: 8px; background: #000; }
+.making-fold summary { cursor: pointer; color: var(--dim); font-size: 12px; }
+.making-fold[open] > .making { margin-top: 10px; }
+details details { margin-left: 0; }
+.ai-dialog h3 { margin: 8px 0 0; font-size: 14px; font-weight: 600; }
+.ai-dialog .notice:empty { display: none; }

@@ -78,6 +78,14 @@ not support WebGL2 after you changed drawing code, suspect this first.
 `stage-math.ts` (with a test) or the drawing to `drawLiving` in `stage.ts`,
 and a label in the playground's `main.ts`. Check it in the browser.
 
+**The page has one pitch.** Describe a scene, your own AI draws it, it becomes
+your new tab. The home page leads with that, and a scene drawn by code shows
+four panels (its own controls, look, sound, use it) with everything else under
+"More controls". Keep new controls out of the first four unless everyone
+needs them. While a scene is written the page shows the making of it: each
+draft, the frames the model was shown, and what it said (`MakingStep` in
+`ai/effect-gen.ts`).
+
 **Add a gallery scene.** One `make(...)` entry in
 `packages/playground/src/gallery.ts`. A test checks every entry validates.
 
@@ -169,6 +177,8 @@ simply install it into an agent as the README shows.
 ## The Chrome extension
 
 The extension has two separate ways to receive a scene. Do not merge them.
+The second has two doors: a file the person picks, and one press from the
+studio.
 
 1. **Website handoff** (`core.ts`, `service-worker.ts`). The hosted studio
    sends a preset. This path is deliberately narrow: it rejects shader code,
@@ -181,6 +191,14 @@ The extension has two separate ways to receive a scene. Do not merge them.
    animated scenes and generated scenes carry no picture and are accepted too.
    The code in a generated scene is a guarded shader, never script. Music in the file is
    dropped and the player is started with `sound: false`: a new tab is silent.
+
+   **Use as my new tab** in the studio (`packages/playground/src/newtab.ts`)
+   sends the same scene-file text as an external message
+   (`scene-handoff.ts`). The worker takes it only from the studio's origins
+   (the published page, or `localhost` / `127.0.0.1` on this machine), runs it
+   through `checkSceneFile`, and stores it. It must never reach the preset
+   path, and the preset path must never accept these origins; a test checks
+   both. `checkSceneFile` also runs the shader guard on any code in the file.
 
 The extension bundles the engine at build time by importing
 `../../packages/engine/src/...`. Engine changes reach extension users only

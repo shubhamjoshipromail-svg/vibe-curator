@@ -23,7 +23,7 @@
   },
   "chrome_url_overrides": { "newtab": "newtab.html" },
   "externally_connectable": {
-    "matches": ["https://vibe-curator-production.up.railway.app/*"],
+    "matches": ["https://vibe-curator-production.up.railway.app/*", "https://shubhamjoshipromail-svg.github.io/*", "http://localhost/*", "http://127.0.0.1/*"],
     "accepts_tls_channel_id": false
   },
   "content_security_policy": {

@@ -16,7 +16,7 @@ export interface HomeActions {
   /** Make a picture from a description, with the person's own key. */
   describePicture(): void;
   /** Have a whole living scene written as code, with the person's own key. */
-  describeScene(): void;
+  describeScene(text?: string): void;
   galleryThumb(item: GalleryItem): Promise<string>;
   /** Present when a scene is already open in the editor. */
   backToEditor?: () => void;
@@ -74,7 +74,7 @@ export function createHome(host: HTMLElement, getActions: () => HomeActions): Ho
   function galleryCard(item: GalleryItem): HTMLElement {
     const a = getActions();
     const thumb = thumbs.get(item.id) ?? a.galleryThumb(item).then((url) => { thumbs.set(item.id, url); return url; });
-    return card(thumb, item.name, [el('p', { class: 'sub', textContent: item.description })], [
+    return card(thumb, item.name, [el('p', { class: 'sub', textContent: item.prompt ? `Drawn from: “${item.prompt}”` : item.description })], [
       button('Open and remix', () => a.openGallery(item, false), 'primary'),
       button('Play', () => a.openGallery(item, true)),
     ]);
@@ -86,20 +86,28 @@ export function createHome(host: HTMLElement, getActions: () => HomeActions): Ho
       button('Gallery', () => { tab = 'gallery'; draw(); }, tab === 'gallery' ? 'tab active' : 'tab'),
       button(`Your projects${projects.length ? ` (${projects.length})` : ''}`, () => { tab = 'projects'; draw(); }, tab === 'projects' ? 'tab active' : 'tab'),
     ]);
+    const ask = el('textarea', { rows: 2, class: 'ask-text', placeholder: 'A cat asleep on a windowsill while it rains on the city outside' });
+    ask.setAttribute('aria-label', 'Describe a scene');
+    const draw_ = () => a.describeScene(ask.value);
+    ask.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); draw_(); } });
+    const hero = el('section', { class: 'hero' }, [
+      el('div', { class: 'ask' }, [ask, button('Draw it', draw_, 'primary')]),
+      el('ol', { class: 'steps' }, [
+        el('li', {}, [el('strong', { textContent: 'Describe it. ' }), 'Your own AI writes the picture as code: your coding agent for free, or a key of your own.']),
+        el('li', {}, [el('strong', { textContent: 'Watch it get it right. ' }), 'It is shown its own frames and fixes what it sees. Then change anything, in words or with sliders.']),
+        el('li', {}, [el('strong', { textContent: 'Live with it. ' }), 'One press makes it your new tab. Or save a page, a GIF or a video.']),
+      ]),
+    ]);
     const start = el('div', { class: 'start' }, [
-      el('span', { class: 'sub', textContent: 'Start from' }),
-      button('A file', () => a.chooseFile(), 'primary'),
+      el('span', { class: 'sub', textContent: 'Or bring a picture or clip to life' }),
+      button('A file', () => a.chooseFile()),
       button('The sample photo', () => a.useSample()),
-      button('Koi', () => a.useBuiltin('living-koi')),
-      button('Clouds', () => a.useBuiltin('drifting-cloud')),
-      button('Flower', () => a.useBuiltin('blooming-flower')),
-      button('Describe a living scene…', () => a.describeScene()),
       button('Describe a picture…', () => a.describePicture()),
-      ...(a.backToEditor ? [button('Back to the editor', a.backToEditor)] : []),
+      ...(a.backToEditor ? [button('Back to the editor', a.backToEditor, 'primary')] : []),
     ]);
     const body = el('div', { class: 'home-body' });
     if (tab === 'gallery') {
-      body.append(el('p', { class: 'sub', textContent: 'Finished scenes. Open one to change anything about it; it becomes yours only when you save.' }),
+      body.append(el('p', { class: 'sub', textContent: 'Every scene here is running live. The ones marked "Drawn from" were written by a model from that one sentence and are shown exactly as they came out. Open one to change anything about it.' }),
         el('div', { class: 'cards' }, GALLERY.map(galleryCard)));
     } else {
       const folders = [...new Set(projects.map((p) => p.folder).filter((f): f is string => Boolean(f)))].sort();
@@ -128,10 +136,11 @@ export function createHome(host: HTMLElement, getActions: () => HomeActions): Ho
     }
     host.replaceChildren(
       el('header', { class: 'home-head' }, [
-        el('h1', { textContent: 'Vibe Curator' }),
-        el('p', { class: 'sub', textContent: 'Turn any picture or clip into a living, dithered scene. Everything runs and stays on this device.' }),
+        el('p', { class: 'brand', textContent: 'Vibe Curator' }),
+        el('h1', { textContent: 'Describe a scene. Your own AI draws it, live.' }),
+        el('p', { class: 'sub', textContent: 'Living pictures drawn entirely by code, for your new tab. Free and open source. Everything runs and stays on this device.' }),
       ]),
-      start, tabs, body,
+      hero, start, tabs, body,
     );
   }
 

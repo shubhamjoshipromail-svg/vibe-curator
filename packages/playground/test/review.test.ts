@@ -44,6 +44,18 @@ describe('letting the model see its scene', () => {
     expect(out.generator.glsl).toContain('vec4(0.3)');
     expect(out.reviews).toBe(2);
   });
+  it('reports each draft and each look as it happens, so the page can show the making of it', async () => {
+    const replies = [answer('vec4 scene(vec2 uv){ return vec4(0.1); }', 'a still pond'), answer('vec4 scene(vec2 uv){ return vec4(0.2); }', 'rain fell upward'), answer('vec4 scene(vec2 uv){ return vec4(0.3); }', 'the moon had no reflection')];
+    const steps: string[] = [];
+    await createGeneratedScene({ prompt: 'a pond' }, {
+      ask: async () => replies.shift()!,
+      check: () => ({ ok: true, log: '' }),
+      look: async () => ({ image: { mime: 'image/jpeg', base64: 'AA==' }, notes: 'fine' }),
+      rounds: 2,
+      onStep: (step) => steps.push(step.kind === 'draft' ? `draft ${step.number}: ${step.notes}` : `look ${step.number}: ${step.image.base64}`),
+    });
+    expect(steps).toEqual(['draft 1: a still pond', 'look 1: AA==', 'draft 2: rain fell upward', 'look 2: AA==', 'draft 3: the moon had no reflection']);
+  });
   it('keeps the last version that worked when a revision does not compile or the look fails', async () => {
     const replies = [answer('vec4 scene(vec2 uv){ return vec4(0.1); }'), answer('broken'), answer('still broken')];
     const out = await createGeneratedScene({ prompt: 'a pond' }, {

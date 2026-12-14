@@ -74,3 +74,12 @@ describe('generated scenes in the library', () => {
     expect(autoTags(bundle)).toContain('generated scene');
   });
 });
+
+it('shows the sentence a model-written gallery scene was made from', () => {
+  const described = GALLERY.filter((g) => g.prompt);
+  expect(described.length).toBeGreaterThanOrEqual(8);
+  expect(GALLERY.find((g) => g.id === 'balloons')?.prompt).toBe('A hot air balloon festival at sunrise over rolling hills');
+  expect(GALLERY.find((g) => g.id === 'koi-pond')?.prompt).toBeUndefined();
+  // What people asked for comes first: scenes drawn from a description lead the gallery.
+  expect(GALLERY.slice(0, 16).every((g) => g.scene.source.kind === 'generated')).toBe(true);
+});

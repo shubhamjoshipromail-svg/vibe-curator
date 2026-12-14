@@ -12,8 +12,9 @@ import type { GalleryItem } from './gallery';
 import playerSource from './generated/player.txt?raw';
 import { createHome, type HomeActions } from './home';
 import { autoTags, library, newId, uniqueName, type Project } from './library';
-import { LOOKS } from './looks';
+import { LOOKS, lookWorn } from './looks';
 import { buildAgentPrompt } from './prompt';
+import { EXTENSION_URL, sendToNewTab } from './newtab';
 import {
   UNSUPPORTED_MESSAGE, blobToDataUrl, containSize, createSourceSlot, dataUrlToBlob, kindOfFile, loadSource,
   parseHexList, parsePastedEffect, type LoadedSource,
@@ -133,7 +134,7 @@ function studio() {
   let name = 'Untitled scene';
   let dirty = false;
   let drawRegionFor: number | null = null;
-  const openSections = new Set<string>(['This scene', 'Look', 'Feel']);
+  const openSections = new Set<string>(['This scene', 'Look', 'Use it']);
   const agentStatus = el('p', { class: 'agent-status' });
   // Eight bars that move with the sound, so it is plain when effects have something to react to.
   const meter = el('div', { class: 'meter' }, Array.from({ length: 8 }, () => el('span')));
@@ -416,34 +417,72 @@ function studio() {
     const generatedFields: Node[] = gen ? [
       el('p', { class: 'sub', textContent: 'This whole picture is drawn by code, live. These are the controls its author gave it.' }),
       ...gen.params.map((p, j) => slider(p.label, { min: p.min, max: p.max, step: (p.max - p.min) / 200, value: p.value, format: num }, (v) => change((s) => { s.generator!.params[j].value = v; }))),
+      ...ai.sceneFields(),
       copyCode,
     ] : [];
 
-    const sections: Array<[string, Node[], string?]> = [
-      ...(gen ? [['This scene', generatedFields, 'made by code'] as [string, Node[], string]] : []),
-      ['Look', [looks]],
-      ['Create with AI', ai.section(), ai.available().text || ai.available().image || ai.available().music ? 'ready' : 'optional'],
+    // One press to the new tab. When the extension is not in this browser, the scene file is saved instead, with what to do next.
+    const newTabNote = el('p', { class: 'sub' });
+    newTabNote.setAttribute('role', 'status');
+    const newTab: HTMLButtonElement = button('Use as my new tab', async () => {
+      newTab.disabled = true;
+      try {
+        const result = await sendToNewTab(await currentBundle());
+        if (result.ok) newTabNote.textContent = 'Done. Open a new tab to see it. It stays on this device.';
+        else if (result.reason === 'refused') newTabNote.textContent = result.message;
+        else {
+          downloadBlob(await api.exportAs('scene'), `${base}.vibe.json`);
+          const link = el('a', { href: EXTENSION_URL, target: '_blank', rel: 'noreferrer', textContent: 'Vibe Curator extension' });
+          newTabNote.replaceChildren('The scene file was saved instead, because the extension did not answer from this browser. Add the ', link, ' to Chrome, open a new tab, and choose "Use a scene file".');
+        }
+      } catch (err) { say(err instanceof Error ? err.message : String(err)); }
+      finally { newTab.disabled = !hasSource; }
+    }, 'primary');
+    newTab.disabled = !hasSource;
+
+    type Section = [string, Node[], string?];
+    const anyAi = ai.available().text || ai.available().image || ai.available().music;
+    const useIt: Section = ['Use it', [
+      newTab, newTabNote,
+      el('p', { class: 'sub', textContent: 'Or take it with you:' }),
+      el('div', { class: 'actions' }, [
+        save('Web page that plays by itself', 'html', `${base}.html`),
+        save('GIF loop', 'gif', `${base}.gif`),
+        save('Video loop', 'video', `${base}.webm`, 'Recording…'),
+        save('PNG picture', 'png', `${base}.png`),
+        save('Scene file', 'scene', `${base}.vibe.json`),
+        copyScene,
+      ])]];
+    const lookS: Section = ['Look', [looks]];
+    const soundS: Section = ['Sound', soundFields, audio.ambience.kind !== 'none' || music ? 'set' : ''];
+    const aiS: Section = ['Create with AI', ai.section(), anyAi ? 'ready' : 'optional'];
+    const fine: Section[] = [
       ['Feel', feelFields, feel ? 'on' : ''],
       ['Tone', toneFields],
       ['Dither', ditherFields],
       ['Colours', paletteFields],
-      ['Movement', motionFields],
-      ['Treatments', [el('p', { class: 'sub', textContent: 'Redraw the picture from its own movement and edges.' }), ...treatmentFields], treatments.filter((t) => t.enabled).length ? `${treatments.filter((t) => t.enabled).length} on` : ''],
-      ['Living effects', [el('p', { class: 'sub', textContent: 'Bring part of a still to life: rain in the sky, sway in a flame.' }), ...livingFields], living.filter((l) => l.enabled).length ? `${living.filter((l) => l.enabled).length} on` : ''],
-      ['Sound', soundFields, audio.ambience.kind !== 'none' || music ? 'set' : ''],
-      ['Effects', [...effectFields, copyPrompt, paste, addPasted], scene.effects.filter((e) => e.enabled).length ? `${scene.effects.filter((e) => e.enabled).length} on` : ''],
-      ['Performance', [select('Work rate', [
-        { value: 'light', label: 'Light, 15 frames a second' }, { value: 'balanced', label: 'Balanced, 30 frames a second' }, { value: 'full', label: 'Full, 60 frames a second' },
-      ], scene.quality ?? 'full', (v) => change((s) => { s.quality = v as Scene['quality']; }))]],
-      ['Export', [el('div', { class: 'actions' }, [
-        save('PNG picture', 'png', `${base}.png`),
-        save('GIF loop', 'gif', `${base}.gif`),
-        save('Video loop', 'video', `${base}.webm`, 'Recording…'),
-        save('Web page that plays by itself', 'html', `${base}.html`),
-        save('Scene file', 'scene', `${base}.vibe.json`),
-        copyScene,
-      ])]],
     ];
+    const effectsS: Section = ['Effects', [...effectFields, copyPrompt, paste, addPasted], scene.effects.filter((e) => e.enabled).length ? `${scene.effects.filter((e) => e.enabled).length} on` : ''];
+    const performance: Section = ['Performance', [select('Work rate', [
+      { value: 'light', label: 'Light, 15 frames a second' }, { value: 'balanced', label: 'Balanced, 30 frames a second' }, { value: 'full', label: 'Full, 60 frames a second' },
+    ], scene.quality ?? 'full', (v) => change((s) => { s.quality = v as Scene['quality']; }))]];
+    // A scene drawn by code needs four things: its own controls, a look, sound, and somewhere to go.
+    // Everything else is fine-tuning and sits behind one fold. Treatments and living effects need a picture, so they are left out.
+    const sections: Section[] = gen
+      ? [['This scene', generatedFields, 'made by code'], lookS, soundS, useIt]
+      : [
+        lookS, aiS, ...fine,
+        ['Movement', motionFields],
+        ['Treatments', [el('p', { class: 'sub', textContent: 'Redraw the picture from its own movement and edges.' }), ...treatmentFields], treatments.filter((t) => t.enabled).length ? `${treatments.filter((t) => t.enabled).length} on` : ''],
+        ['Living effects', [el('p', { class: 'sub', textContent: 'Bring part of a still to life: rain in the sky, sway in a flame.' }), ...livingFields], living.filter((l) => l.enabled).length ? `${living.filter((l) => l.enabled).length} on` : ''],
+        soundS, effectsS, performance, useIt,
+      ];
+    const more: Section[] = gen ? [...fine, effectsS, performance, aiS] : [];
+    const folded = ([title, children, note]: Section) => {
+      const node = fold(title, children, openSections.has(title), note ?? '');
+      node.addEventListener('toggle', () => { if (node.open) openSections.add(title); else openSections.delete(title); });
+      return node;
+    };
 
     const scroll = panel.scrollTop;
     panel.replaceChildren(
@@ -454,11 +493,8 @@ function studio() {
         agentStatus,
       ]),
       errors,
-      ...sections.map(([title, children, note]) => {
-        const node = fold(title, children, openSections.has(title), note ?? '');
-        node.addEventListener('toggle', () => { if (node.open) openSections.add(title); else openSections.delete(title); });
-        return node;
-      }),
+      ...sections.map(folded),
+      ...(more.length ? [folded(['More controls', [el('p', { class: 'sub', textContent: 'Fine-tune the dithering, colour and tone, add effects, or write new ones.' }), ...more.map(folded)]])] : []),
     );
     panel.scrollTop = scroll;
   }
@@ -612,6 +648,7 @@ function studio() {
         setMusicState({ name: bundle.music.name, blob, url: URL.createObjectURL(blob) });
       }
       const ok = apply(withBuiltins(checked.scene));
+      if (ok) activeLook = lookWorn(scene);
       shown();
       return finish(ok);
     },
@@ -977,7 +1014,7 @@ function studio() {
     useSample: () => void useSample(),
     useBuiltin: (ref) => void guarded(() => api.openBuiltin(ref)),
     describePicture: () => ai.openPicture(),
-    describeScene: () => ai.openScene(),
+    describeScene: (text) => ai.openScene(text),
     galleryThumb,
     backToEditor: hasSource ? () => setView('edit') : undefined,
   }));

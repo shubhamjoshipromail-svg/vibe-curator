@@ -1,34 +1,42 @@
 # Vibe Curator
 
-**Turn any picture or clip into a living, dithered scene. Free, open source, and it runs entirely on your machine.**
+**Describe a scene. Your own AI draws it, live, for your new tab. Free, open source, and it runs entirely on your machine.**
 
 ![A photo of two fish turned into an animated 8-colour dithered loop](docs/media/hero.gif)
 
-Drop in an image or a video, or start from a built-in animated scene. Pick a
-look: 1-bit Bayer, blue noise, newsprint dots, Atkinson, a handheld-console
-palette, neon edges, a mosaic of text, or colours pulled from the picture
-itself. Bring it to life with rain, a swaying flame, cells of light that follow
-movement, ambience and your own music. Keep it in your library, play it full
-screen, or save it as a PNG, a GIF loop, a video, or one HTML file that plays
-by itself.
+You type one sentence: *a cat asleep on a windowsill while it rains on the
+city outside*. An AI you already have writes the whole picture as a small
+program that draws itself, frame by frame, for as long as you leave it open.
+It is not a video and there is no photo underneath. Then it becomes the tab
+you open fifty times a day.
 
-Want a look that does not exist yet? Ask your own coding agent (Claude Code,
-Codex, Cursor, or a local model). It writes the shader, looks at the result,
-and keeps going until it matches what you described. Vibe Curator needs no API
-key and has no account, no server and no upload.
+## Why not just ask a chatbot for this?
 
-Prefer to type a description into the page itself? Add a key of your own
-(Claude, OpenAI, Gemini or ElevenLabs) or point it at a model running on your
-machine, and the page writes effects, makes pictures and music, and brings a
-still to life. That is optional, and you pay the provider directly. See
-[Bring your own key](#bring-your-own-key).
+You can ask any model for an animated scene and get a block of code. Three
+things are different here.
 
-## Three ways to use it
+1. **It looks at what it made.** A model writing a picture blind gets things
+   wrong that it cannot know about: rain that falls upward, a moon with no
+   reflection, a whale that swims out of frame and leaves an empty sea. Vibe
+   Curator runs the code, shows the model four moments of its own scene, and
+   makes it fix what it sees, twice. You watch each draft arrive. Ten
+   descriptions were run this way while building it: all ten compiled, and
+   eight are in the gallery exactly as the model wrote them, each with its
+   sentence. The clearest failure, a whale that left the frame, became a new
+   rule, and the same sentence came out right on the next run.
+2. **You get a scene, not a code block.** Every scene comes with its own
+   sliders, eleven looks (1-bit dithering, newsprint, a handheld-console
+   palette, neon, cinematic), synthesised sound, and a line to type changes
+   into: *more fish, darker water*.
+3. **It has somewhere to live.** One press makes it your new tab. Or save one
+   HTML file that plays by itself, a GIF, a video, or a scene file a few
+   kilobytes long that anyone can open and remix.
 
-### 1. In the browser, no install
+Nothing needs an account or a server of ours, and nothing is uploaded.
 
-Open the studio. The gallery has finished scenes to open and remix; your own
-projects are kept in your browser, with folders, tags and search.
+## Start
+
+### 1. Open the studio
 
 - Hosted: `https://shubhamjoshipromail-svg.github.io/vibe-curator/` (once GitHub Pages is switched on for this repository)
 - From a clone, no build needed:
@@ -37,23 +45,24 @@ projects are kept in your browser, with folders, tags and search.
 node packages/plugin/bin/vibe-curator.mjs --open
 ```
 
-### 2. With your agent
+Open any gallery scene to see what a description gets you, move its sliders,
+change its look, and play it full screen.
 
-Your agent gets fifteen tools: create a scene from a file or a built-in, write a
-whole animated scene as code from a description, change
-anything about it, add an effect it wrote, attach music, take a screenshot to
-check its own work, save to your library, and export, plus three that make a
-picture, music or a living scene with your own key if you have added one. A browser
-tab on your machine does the rendering.
+### 2. Describe your own, with the AI you already pay for
 
-**Claude Code**
+**Your coding agent, with no key and nothing extra to pay.** Claude Code,
+Codex, Cursor or a local model draws the scene through the plugin: it writes
+the code, takes a screenshot, and corrects itself. This is the way to use a
+Claude or ChatGPT subscription, which a web page cannot use.
+
+Claude Code:
 
 ```
 /plugin install vibe-curator --marketplace shubhamjoshipromail-svg/vibe-curator
 ```
 
-**Codex, Cursor, and anything else that speaks MCP** — clone this repository
-and point the agent at the server. It has no dependencies to install.
+Codex, Cursor, and anything else that speaks MCP: clone this repository and
+point the agent at the server. It has no dependencies to install.
 
 ```bash
 codex mcp add vibe-curator -- node /absolute/path/to/vibe-curator/packages/plugin/bin/vibe-curator.mjs
@@ -63,22 +72,37 @@ codex mcp add vibe-curator -- node /absolute/path/to/vibe-curator/packages/plugi
 { "mcpServers": { "vibe-curator": { "command": "node", "args": ["/absolute/path/to/vibe-curator/packages/plugin/bin/vibe-curator.mjs"] } } }
 ```
 
-Then just ask:
+Then ask, or type the sentence into the studio and press **Copy the prompt for
+my agent**:
+
+> Draw a lighthouse on a cliff at night in the rain as a living scene.
+
+**Or in the page, with a key of your own.** Add a Claude, OpenAI or Gemini key
+under Keys, type the sentence, press **Draw it**, and watch the drafts arrive
+in the window. It takes about four minutes with a strong model and you pay
+the provider directly. See [Bring your own key](#bring-your-own-key).
+
+### 3. Make it your new tab
+
+Press **Use as my new tab** in the studio. With the
+[Vibe Curator Chrome extension](https://chromewebstore.google.com/detail/vibe-curator/niamjnjkmfnlpcejieffodipboacfdnm)
+in the same browser, the scene goes straight to it and stays on that device.
+Without it, the studio saves a scene file (`.vibe.json`) instead, which the
+extension's New Tab page opens with **Use a scene file**. Both need extension
+version 0.2.0; until that version is on the store,
+[load it unpacked](chrome-extension/README.md#load-the-unpacked-extension).
+
+## It also brings pictures and clips to life
+
+The engine underneath is a dithering renderer, and it works on your own
+media too. Drop in an image or a video, pick a look, add rain or a swaying
+flame to part of a still, and export it the same ways. Your agent gets
+fifteen tools for this: create a scene from a file, change anything about it,
+write a new effect as a shader, attach music, take a screenshot to check its
+own work, save and export.
 
 > Take ~/Pictures/harbour.jpg and make it look like a rainy night on an old
 > handheld console. Save it as a GIF.
-
-It works with local models too. A model that cannot see images can still set
-looks and write effects; it just cannot check the screenshot itself.
-
-### 3. As your new tab
-
-The [Vibe Curator Chrome extension](https://chromewebstore.google.com/detail/vibe-curator/niamjnjkmfnlpcejieffodipboacfdnm)
-can play a scene you made. Save a scene file (`.vibe.json`) from the playground
-or ask your agent to export one, open a new tab, and choose **Use a scene
-file**. The scene stays on that device. Scene-file support is in extension
-source version 0.2.0; until that version is on the store,
-[load it unpacked](chrome-extension/README.md#load-the-unpacked-extension).
 
 ## What is in the box
 
@@ -125,7 +149,7 @@ How it works, plainly:
   OpenRouter and others). A local model writes effects for free.
 - **A subscription is not a key.** A Claude or ChatGPT subscription cannot be
   used from a web page. To use the plan you already pay for, use
-  [your agent](#2-with-your-agent): it does the writing and the looking itself
+  [your agent](#2-describe-your-own-with-the-ai-you-already-pay-for): it does the writing and the looking itself
   and needs no key.
 - **Gemini's free plan** allows text only. Pictures and music from Gemini need
   billing switched on for the key; the page says so when that is the reason.

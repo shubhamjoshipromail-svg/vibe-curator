@@ -46,6 +46,19 @@ drawn by the bundled renderer. It is never sent anywhere. New looks and effects
 arrive as scene files, so they need no extension update. See
 [AGENTS.md](../AGENTS.md#the-chrome-extension) for what does need one.
 
+## One press from the studio
+
+The studio's **Use as my new tab** button sends the open scene straight to
+this extension, with no file to save. The message is accepted only from the
+studio (its published page, or a page served from `localhost` or `127.0.0.1`
+on this machine), carries the text of a scene file, and goes through the same
+check as a file you pick. It never touches the preset or the sound.
+
+The studio talks to the store extension by its id. To try this with an
+unpacked build, copy the id Chrome shows for it on `chrome://extensions`, then
+in the studio's browser console run
+`localStorage.setItem('vibe.extensionId', '<that id>')` and reload.
+
 ## Connect the website
 
 Chrome assigns an ID after the extension is loaded or published. Production builds default to the published Vibe Curator item. To test an unpacked build with a different ID, override it in the website build environment:

@@ -8,6 +8,7 @@
  * handoff in core.ts, which stays as strict as it was.
  */
 import { validateScene, type Scene } from '../../packages/engine/src/scene';
+import { guardEffectSource } from '../../packages/engine/src/gl/harness';
 
 export interface SceneFile {
   version: 1;
@@ -35,6 +36,12 @@ export function checkSceneFile(text: string): SceneFileResult {
   if (file.version !== 1 || typeof source !== 'object' || source === null) return { ok: false, error: NOT_A_SCENE };
   const scene = validateScene(file.scene);
   if (!scene.ok) return { ok: false, error: `The scene in this file has problems: ${scene.errors.join('; ')}` };
+  // Code in a scene is checked here as well as when it is compiled, so a file that could hang the GPU is never kept.
+  const unsafe = [
+    ...(scene.scene.generator ? guardEffectSource(scene.scene.generator.glsl, 'scene').errors : []),
+    ...scene.scene.effects.flatMap((e) => guardEffectSource(e.glsl).errors),
+  ];
+  if (unsafe.length) return { ok: false, error: `The scene in this file has problems: ${unsafe.join('; ')}` };
   const mismatch = { ok: false as const, error: 'The picture inside that scene file is not a kind this page can show.' };
   // Sound is left out on purpose: a new tab should be silent, and music can be large.
   // Built-in and code-drawn scenes carry no picture. Code in a scene is a guarded shader, never script.

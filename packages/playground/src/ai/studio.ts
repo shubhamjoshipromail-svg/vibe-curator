@@ -9,7 +9,8 @@ import type { Scene, SceneEffect } from '@vibe-curator/engine';
 import type { SceneResult } from '../api';
 import { button, el, select } from '../ui';
 import { DIRECTOR_SCHEMA, DIRECTOR_SYSTEM, planToPatch, type Plan } from './direct';
-import { EFFECT_SCHEMA, createEffect, createGeneratedScene, type EffectResult, type GeneratedResult } from './effect-gen';
+import { EFFECT_SCHEMA, createEffect, createGeneratedScene, type EffectResult, type GeneratedResult, type MakingStep } from './effect-gen';
+import { buildScenePrompt } from '../prompt';
 import { extractJson } from './json';
 import {
   DEFAULT_MODELS, PROVIDER_NAMES, capabilities, forgetSettings, loadSettings, modelFor, musicProviders, saveSettings, withSessionKeys,
@@ -44,7 +45,10 @@ export interface Ai {
   useSessionKeys(keys: AiSettings['keys']): void;
   openKeys(): void;
   openPicture(): void;
-  openScene(): void;
+  /** Ask for a scene in words. `initial` fills in the description. */
+  openScene(initial?: string): void;
+  /** For a scene drawn by code: change it in words, and how it was made. */
+  sceneFields(): Node[];
   /** The editor's "Create with AI" controls. */
   section(): Node[];
   generateEffect(prompt: string, change?: string): Promise<EffectResult>;
@@ -78,6 +82,9 @@ export function createAi(host: AiHost, store: Pick<Storage, 'getItem' | 'setItem
   let failed = false;
   /** How many times a model is shown its own scene. Each one is another request on the person's key. */
 const REVIEW_ROUNDS = 2;
+  /** The making of the last scene written here: each draft and what the model saw. Kept for this visit only. */
+  let making: { prompt: string; name?: string; steps: MakingStep[] } | null = null;
+  let onMaking: (() => void) | null = null;
 const drafts = { effect: '', change: '', picture: '', style: STYLES[0], music: '', hint: '', scene: '', rework: '' };
 
   async function job<T>(label: string, work: (signal: AbortSignal, progress: (text: string) => void, done: (text: string) => void) => Promise<T>): Promise<T> {
@@ -130,17 +137,21 @@ const drafts = { effect: '', change: '', picture: '', style: STYLES[0], music: '
     if (!prompt.trim()) throw new Error('Describe the scene first.');
     const open = host.scene();
     const previous = change && open?.source.kind === 'generated' && open.generator ? { name: open.source.ref, glsl: open.generator.glsl, params: open.generator.params } : undefined;
+    making = { prompt: prompt.trim(), steps: [] };
+    progress(previous ? 'Rewriting the scene…' : 'Writing the first draft…');
     const result = await createGeneratedScene({ prompt: prompt.trim(), previous }, {
       ask: (system, user, image) => ask({ system, user, schema: EFFECT_SCHEMA, job: 'scene', image }, signal),
       check: host.checkGenerator,
       onAttempt: (n) => { if (n > 1) progress(`It did not compile. Asking for a fix (try ${n} of 3)…`); },
       look: host.lookAtGenerated,
       rounds: REVIEW_ROUNDS,
-      onReview: (n) => progress(`Showing it what it made and asking for better (${n} of ${REVIEW_ROUNDS})…`),
+      onReview: (n) => progress(`It is looking at draft ${n} and fixing what it sees (${n} of ${REVIEW_ROUNDS})…`),
+      onStep: (step) => { making?.steps.push(step); onMaking?.(); },
     });
     const opened = host.openGenerated({ name: result.name, ...result.generator });
     if (!opened.ok) throw new Error(opened.errors.join('\n'));
-    done(`${previous ? 'Reworked' : 'Made'} "${result.name}"${result.notes ? `: ${result.notes}` : '.'}`);
+    if (making) making.name = result.name;
+    done(`${previous ? 'Reworked' : 'Made'} "${result.name}". What it fixed along the way is under "How it was made".`);
     return result;
   });
 
@@ -298,29 +309,119 @@ const drafts = { effect: '', change: '', picture: '', style: STYLES[0], music: '
     text.focus();
   }
 
-  function openScene() {
+  /** The making of a scene, as a short timeline: every draft, the frames the model was shown, and what it said. */
+  function makingView(): HTMLElement {
+    const m = making;
+    if (!m) return el('div', {});
+    const rows: Node[] = [el('p', { class: 'making-ask', textContent: `“${m.prompt}”` })];
+    for (const step of m.steps) {
+      if (step.kind === 'draft') {
+        rows.push(el('div', { class: 'making-step' }, [
+          el('strong', { textContent: step.number === 1 ? 'Draft 1 written' : `Draft ${step.number}: it fixed what it saw` }),
+          ...(step.notes ? [el('p', { class: 'sub', textContent: step.notes })] : []),
+        ]));
+      } else {
+        const img = el('img', { class: 'making-frames', alt: `Four moments of draft ${step.number}`, src: `data:${step.image.mime};base64,${step.image.base64}` });
+        rows.push(el('div', { class: 'making-step' }, [img, el('p', { class: 'sub', textContent: `Draft ${step.number} at four moments, up to a minute in. This is what the model is shown.` })]));
+      }
+    }
+    return el('div', { class: 'making' }, rows);
+  }
+
+  const copyTo = async (target: HTMLButtonElement, text: string) => {
+    const original = target.textContent;
+    try { await navigator.clipboard.writeText(text); target.textContent = 'Copied. Paste it to your agent'; }
+    catch { target.textContent = 'Copy was blocked'; }
+    setTimeout(() => { target.textContent = original; }, 2200);
+  };
+
+  function openScene(initial?: string) {
+    if (initial !== undefined && initial.trim()) drafts.scene = initial;
     const text = el('textarea', { rows: 4, value: drafts.scene, placeholder: 'Three koi circling slowly in a dark pond, lily pads drifting above them' });
     text.setAttribute('aria-label', 'Describe the scene');
     text.addEventListener('input', () => { drafts.scene = text.value; });
     const note = el('p', { class: 'notice' });
     const can = capabilities(settings()).text;
-    const make: HTMLButtonElement = button('Write the scene', async () => {
-      make.disabled = true;
-      note.textContent = 'Writing the scene, then looking at it and improving it twice. This takes a few minutes…';
-      try { await generateScene(drafts.scene); dialog.close(); }
-      catch (err) { note.textContent = err instanceof Error ? err.message : String(err); make.disabled = false; }
-    }, 'primary');
-    dialog.replaceChildren(
-      el('h1', { textContent: 'Describe a living scene' }),
-      el('p', { class: 'sub', textContent: can
-        ? `${PROVIDER_NAMES[can]} writes the whole picture as code that draws itself, live. No photo is involved. The stronger the model, the better the scene: pick one under Keys → Models.`
-        : 'A model writes the whole picture as code that draws itself. This needs a key of your own, or a model on your own machine. An agent connected through the plugin can do it with no key.' }),
+    const progressLine = el('p', { class: 'sub ai-status' });
+    progressLine.setAttribute('role', 'status');
+    const body = el('div', { class: 'making-body' });
+    const stop = button('Stop', () => busy?.stop.abort());
+    let drawn = -1;
+    const showMaking = () => {
+      progressLine.textContent = status;
+      const steps = making?.steps.length ?? 0;
+      if (steps === drawn) return; // only the status line changed
+      drawn = steps;
+      body.replaceChildren(makingView(), progressLine, el('div', { class: 'row end' }, [stop]));
+      stop.scrollIntoView({ block: 'nearest' });
+    };
+    const start = async () => {
+      if (!drafts.scene.trim()) { note.textContent = 'Describe the scene first.'; return; }
+      dialog.classList.add('wide');
+      onMaking = showMaking;
+      const tick = setInterval(showMaking, 1500); // the status line changes between steps too
+      try {
+        const run = generateScene(drafts.scene);
+        showMaking();
+        await run;
+        dialog.close();
+      } catch (err) {
+        draw();
+        note.textContent = err instanceof Error && err.name === 'AbortError' ? 'Stopped.' : err instanceof Error ? err.message : String(err);
+      } finally { clearInterval(tick); onMaking = null; dialog.classList.remove('wide'); }
+    };
+    const copyPrompt: HTMLButtonElement = button(can ? 'Copy a prompt for my own agent instead' : 'Copy the prompt for my agent', () => {
+      if (!drafts.scene.trim()) { note.textContent = 'Describe the scene first.'; return; }
+      void copyTo(copyPrompt, buildScenePrompt(drafts.scene));
+    }, can ? 'link' : 'primary');
+    const draw = () => body.replaceChildren(
       text,
       note,
-      el('div', { class: 'row end' }, can ? [button('Cancel', () => dialog.close()), make] : [button('Cancel', () => dialog.close()), button('Add a key', openKeys, 'primary')]),
+      ...(can ? [
+        el('p', { class: 'sub', textContent: `${PROVIDER_NAMES[can]} writes the picture as code, is shown its own frames, and fixes what it sees, twice. You watch each draft arrive. It takes about four minutes and is paid for on your key.` }),
+        el('div', { class: 'row end' }, [button('Cancel', () => dialog.close()), button(`Draw it with ${PROVIDER_NAMES[can]}`, () => void start(), 'primary')]),
+        el('div', { class: 'row end' }, [copyPrompt]),
+      ] : [
+        el('h3', { textContent: 'With the coding agent you already have. No key, nothing extra to pay.' }),
+        el('p', { class: 'sub', textContent: 'Claude Code, Codex, Cursor or a local model can draw it using the Vibe Curator plugin: it writes the scene, looks at a screenshot and corrects itself. Add the plugin once (the README has one line for each agent), then paste this prompt to it.' }),
+        el('div', { class: 'row' }, [copyPrompt]),
+        el('h3', { textContent: 'Or right here, with a key of your own' }),
+        el('p', { class: 'sub', textContent: 'Add a Claude, OpenAI or Gemini key, or point the page at a model on your machine, and watch it being drawn in this window.' }),
+        el('div', { class: 'row end' }, [button('Cancel', () => dialog.close()), button('Add a key', openKeys)]),
+      ]),
     );
+    dialog.classList.remove('wide');
+    dialog.replaceChildren(
+      el('h1', { textContent: 'Describe a scene' }),
+      el('p', { class: 'sub', textContent: 'A model draws the whole picture as code that runs live. No photo is involved, and the result is yours to change, play and use as your new tab.' }),
+      body,
+    );
+    draw();
     if (!dialog.open) dialog.showModal();
     text.focus();
+  }
+
+  function sceneFields(): Node[] {
+    const scene = host.scene();
+    if (scene?.source.kind !== 'generated') return [];
+    const can = capabilities(settings()).text;
+    const out: Node[] = [el('h3', { textContent: 'Change it in words' })];
+    if (can) {
+      const go = button(`Rework it with ${PROVIDER_NAMES[can]}`, run(() => generateScene(drafts.rework, true)), 'primary');
+      go.disabled = Boolean(busy);
+      out.push(area('rework', 'How to change the scene', 'Say what to change: make it night, add fog, slow everything down'), el('div', { class: 'row' }, [go, ...(busy ? [button('Stop', () => busy?.stop.abort())] : [])]));
+      const line = el('p', { class: failed ? 'notice' : 'sub ai-status', textContent: status });
+      line.setAttribute('role', 'status');
+      out.push(line);
+    } else {
+      out.push(el('p', { class: 'sub', textContent: 'Ask the agent connected through the plugin to change it, or add a key and type the change here.' }), button('Add a key', openKeys));
+    }
+    if (making && making.steps.length && (busy || making.name === scene.source.ref)) {
+      const how = el('details', { class: 'making-fold' }, [el('summary', { textContent: busy ? 'Watch it being made' : 'How it was made' }), makingView()]);
+      how.open = Boolean(busy);
+      out.push(how);
+    }
+    return out;
   }
 
   // --- the editor's section ------------------------------------------------------
@@ -358,11 +459,6 @@ const drafts = { effect: '', change: '', picture: '', style: STYLES[0], music: '
       area('effect', 'Describe the effect', 'Slow drifting scanlines with a soft glow that pulses with the music'),
       select('', [{ value: '', label: 'Make a new effect' }, ...mine.map((n) => ({ value: n, label: `Change "${n}"` }))], drafts.change, (v) => { drafts.change = v; }),
       act(can.text ? `Write it with ${PROVIDER_NAMES[can.text]}` : 'Needs a key that can write', () => generateEffect(drafts.effect, drafts.change || undefined), Boolean(can.text)),
-      ...(scene?.source.kind === 'generated' ? [
-        el('h3', { textContent: 'This scene' }),
-        area('rework', 'How to change the scene', 'More fish, and make the water darker'),
-        act(can.text ? `Rework it with ${PROVIDER_NAMES[can.text]}` : 'Needs a key that can write', () => generateScene(drafts.rework, true), Boolean(can.text)),
-      ] : []),
       el('h3', { textContent: 'Life in this picture' }),
       el('p', { class: 'sub', textContent: 'A model looks at the picture and places rain, flame sway and flicker where they belong, and picks an ambience.' }),
       area('hint', 'Anything it should know', 'Optional: make it a stormy night', 1),
@@ -385,6 +481,6 @@ const drafts = { effect: '', change: '', picture: '', style: STYLES[0], music: '
   return {
     available: () => capabilities(settings()),
     useSessionKeys(keys) { session = keys; host.rebuild(); },
-    openKeys, openPicture, openScene, section, generateEffect, generateScene, generateImage, generateMusic, directScene,
+    openKeys, openPicture, openScene, sceneFields, section, generateEffect, generateScene, generateImage, generateMusic, directScene,
   };
 }

@@ -44,8 +44,15 @@ export interface EffectDeps {
   /** How many times the model is shown its own scene and asked to improve it. */
   rounds?: number;
   onReview?(round: number): void;
+  /** Each version that works, and each time its frames are rendered, as they happen. */
+  onStep?(step: MakingStep): void;
 }
 export interface Picture { mime: string; base64: string }
+/** One moment in the making of a scene: a draft that compiles (with what the model said about it), or the frames of that draft. */
+export type MakingStep =
+  | { kind: 'draft'; number: number; notes: string }
+  | { kind: 'look'; number: number; image: Picture; measured: string };
+
 export interface EffectResult { effect: SceneEffect; notes: string; attempts: number }
 
 const MAX_ATTEMPTS = 3;
@@ -128,7 +135,7 @@ export async function createGeneratedScene(req: GeneratedRequest, deps: EffectDe
     deps.onAttempt?.(attempt);
     const { effect, notes } = parse(await deps.ask(SCENE_CONTRACT, failed ? `${base}\n\n${rejected(failed)}` : base), req.previous?.name);
     const checked = deps.check(effect.glsl);
-    if (checked.ok) best = { name: effect.name, generator: { glsl: effect.glsl, params: effect.params }, notes, attempts: attempt };
+    if (checked.ok) { best = { name: effect.name, generator: { glsl: effect.glsl, params: effect.params }, notes, attempts: attempt }; deps.onStep?.({ kind: 'draft', number: 1, notes }); }
     else failed = { glsl: effect.glsl, error: checked.log };
   }
   if (!best) throw new Error(`The model could not write a scene that compiles in three tries. The last complaint was:\n${failed?.error ?? ''}`);
@@ -138,6 +145,7 @@ export async function createGeneratedScene(req: GeneratedRequest, deps: EffectDe
   for (let round = 1; deps.look && round <= (deps.rounds ?? 0); round++) {
     try {
       const seen = await deps.look(best.generator);
+      deps.onStep?.({ kind: 'look', number: round, image: seen.image, measured: seen.notes });
       deps.onReview?.(round);
       const user = `The person asked for: ${req.prompt}\n\n${seen.notes ? `Measured from the frames: ${seen.notes}\n\n` : ''}The scene as it stands:\n\n${best.generator.glsl}\n\nIts sliders, in uP0..uP3 order: ${JSON.stringify(best.generator.params)}`;
       let next = parse(await deps.ask(SCENE_REVIEW, user, seen.image), best.name);
@@ -149,6 +157,7 @@ export async function createGeneratedScene(req: GeneratedRequest, deps: EffectDe
       if (!checked.ok) break;
       best = { ...best, generator: { glsl: next.effect.glsl, params: next.effect.params }, notes: next.notes || best.notes };
       reviews = round;
+      deps.onStep?.({ kind: 'draft', number: round + 1, notes: next.notes });
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') throw err;
       break;

@@ -45,3 +45,9 @@ export const LOOKS: Look[] = [
   look('print-colour', 'Printed dots', 'A graphic print made from visible ink-like dots, in colour.', { mode: 'halftone', grid: 720, cell: 7, angle: 30 }, { kind: 'auto', count: 6 }),
   look('text', 'Text mosaic', 'The picture rebuilt from characters.', { mode: 'none', grid: MOSAIC_COLUMNS * 12 }, { kind: 'custom', colors: ['#020403', '#2bff88'] }, { effect: 'text mosaic', tone: { brightness: 0.35, contrast: 0.15 } }),
 ];
+
+/** Which look a scene is wearing right now, or '' when it has been changed by hand since. */
+export function lookWorn(scene: Scene): string {
+  const now = JSON.stringify(scene);
+  return LOOKS.find((l) => JSON.stringify(l.apply(scene)) === now)?.id ?? '';
+}

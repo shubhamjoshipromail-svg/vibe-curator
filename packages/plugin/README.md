@@ -1,7 +1,9 @@
 # vibe-curator
 
-Turn any picture or clip into a living, dithered scene from your own coding
-agent. Everything runs on your machine: no key needed, no account, no upload.
+Describe a scene and your own coding agent draws it, live: a whole animated
+picture written as code, checked against its own screenshots, ready to be your
+new tab. It also turns any picture or clip into a living, dithered scene.
+Everything runs on your machine: no key needed, no account, no upload.
 
 ```bash
 npx vibe-curator --open      # just open the page

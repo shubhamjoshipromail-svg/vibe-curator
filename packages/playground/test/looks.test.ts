@@ -20,3 +20,13 @@ it('does not change the scene it was given', () => {
   LOOKS[2].apply(base);
   expect(base).toEqual(defaultScene({ kind: 'image', ref: 'a.png' }));
 });
+
+it('recognises which look an opened scene is wearing, so the right button is lit', async () => {
+  const { LOOKS, lookWorn } = await import('../src/looks');
+  const { defaultScene } = await import('@vibe-curator/engine');
+  const plain = defaultScene({ kind: 'procedural', ref: 'living-koi' });
+  for (const id of ['cinematic', 'dusk', 'atkinson']) expect(lookWorn(LOOKS.find((l) => l.id === id)!.apply(plain))).toBe(id);
+  const edited = LOOKS.find((l) => l.id === 'dusk')!.apply(plain);
+  edited.dither.grid = 123;
+  expect(lookWorn(edited)).toBe('');
+});
