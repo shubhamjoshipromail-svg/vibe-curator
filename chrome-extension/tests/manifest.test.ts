@@ -12,9 +12,9 @@ describe('production manifest', () => {
     expect(manifest.host_permissions).toBeUndefined();
     expect(manifest.content_scripts).toBeUndefined();
     expect(manifest.optional_host_permissions).toEqual(['https://www.google.com/*']);
-    // The production site sends presets; the open studio (its published page, or a page on this machine) sends scene files.
+    // The production site sends presets; the open studio, which is only ever a page on this machine, sends scene files.
     expect(manifest.externally_connectable.matches).toEqual([
-      'https://vibe-curator-production.up.railway.app/*', 'https://shubhamjoshipromail-svg.github.io/*', 'http://localhost/*', 'http://127.0.0.1/*',
+      'https://vibe-curator-production.up.railway.app/*', 'http://localhost/*', 'http://127.0.0.1/*',
     ]);
   });
 

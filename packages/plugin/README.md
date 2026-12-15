@@ -21,6 +21,22 @@ Claude Code:
 /plugin install vibe-curator --marketplace shubhamjoshipromail-svg/vibe-curator
 ```
 
+## With no install at all
+
+An agent that can run commands needs nothing set up. Each tool is one command;
+the first call starts a server in the background and opens the preview tab.
+
+```bash
+vibe-curator tools                                   # what there is, and how to lead the conversation
+vibe-curator call create_generated_scene name=Pond glsl_file=/abs/pond.glsl
+vibe-curator call screenshot                         # saves a PNG and prints its path
+vibe-curator call use_as_new_tab
+vibe-curator stop
+```
+
+Arguments are `key=value`, `--json '{...}'` or `--file args.json`. The server's
+port and token are kept in `~/.vibe-curator/session.json`, readable only by you.
+
 ## Tools
 
 | Tool | Does |
@@ -35,6 +51,7 @@ Claude Code:
 | `screenshot` | Returns a PNG of the scene as it looks now |
 | `export_scene` | Saves PNG, GIF, video, a self-playing HTML page or a scene file |
 | `save_project`, `list_projects`, `open_project` | Keep scenes in the library in the preview tab and reopen them |
+| `use_as_new_tab` | Hands the open scene to the Vibe Curator extension in the same browser, or returns the steps to guide the person through installing it |
 | `generate_image`, `generate_music`, `direct_scene` | Optional. Make a picture, music or a living scene with a provider key of your own |
 
 ## Optional: your own provider keys

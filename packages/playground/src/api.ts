@@ -24,6 +24,8 @@ export interface PageApi {
   createGenerated(generated: unknown, lookId?: string): SceneResult;
   /** Have the person's own text model write a whole generated scene from a description. */
   generateScene(prompt: string): Promise<{ name: string; notes: string; attempts: number; reviews: number }>;
+  /** Hand the open scene to the new tab extension in this browser. */
+  useAsNewTab(extensionId?: string): Promise<{ ok: true } | { ok: false; reason: string; message: string }>;
   /** What the person's own keys allow, if they have added any. Null means that kind of generation is not set up. */
   aiAvailable(): { text: string | null; image: string | null; music: string | null };
   /** Make a picture from a description with the person's own key and open it as a new scene. */

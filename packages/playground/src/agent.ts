@@ -46,6 +46,7 @@ async function run(api: PageApi, cmd: Command, token: string): Promise<unknown> 
     case 'generate_image': return api.generateImage(String(cmd.prompt ?? ''), cmd.style as string | undefined);
     case 'generate_music': return api.generateMusic(String(cmd.prompt ?? ''));
     case 'direct_scene': return api.directScene(cmd.hint as string | undefined);
+    case 'new_tab': return api.useAsNewTab(cmd.extensionId as string | undefined);
     case 'screenshot': {
       const blob = await api.screenshot();
       return { mime: blob.type, base64: await blobToBase64(blob) };

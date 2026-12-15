@@ -19,7 +19,7 @@ test('answers the MCP handshake and lists its tools', async () => {
   assert.equal(init.result.serverInfo.name, 'vibe-curator');
   assert.equal(await mcp.handle({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
   const list = await mcp.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-  assert.deepEqual(list.result.tools.map((t) => t.name), ['create_scene', 'create_generated_scene', 'get_scene', 'update_scene', 'add_effect', 'set_music', 'screenshot', 'export_scene', 'save_project', 'list_projects', 'open_project', 'generate_image', 'generate_music', 'direct_scene', 'get_guide']);
+  assert.deepEqual(list.result.tools.map((t) => t.name), ['create_scene', 'create_generated_scene', 'get_scene', 'update_scene', 'add_effect', 'set_music', 'screenshot', 'export_scene', 'save_project', 'list_projects', 'open_project', 'generate_image', 'generate_music', 'direct_scene', 'use_as_new_tab', 'get_guide']);
   for (const t of list.result.tools) assert.equal(t.inputSchema.type, 'object');
   const unknown = await mcp.handle({ jsonrpc: '2.0', id: 3, method: 'nope' });
   assert.equal(unknown.error.code, -32601);
@@ -149,4 +149,33 @@ test('create_generated_scene sends the code to the page and passes back a compil
   assert.equal(bad.isError, true);
   assert.match(bad.content[0].text, /ERROR: 0:1: nope/);
   assert.equal((await call(mcp, 'create_generated_scene', { name: 'x' })).result.isError, true);
+});
+
+test('use_as_new_tab hands the scene to the extension, and tells the agent how to guide the person when it is not there', async () => {
+  const ok = fake({ new_tab: { ok: true } });
+  const done = await call(createMcp(ok.bridge), 'use_as_new_tab', { extension_id: 'abcdefghijklmnopabcdefghijklmnop' });
+  assert.match(done.result.content[0].text, /new tab/i);
+  assert.deepEqual(ok.sent[0], { type: 'new_tab', extensionId: 'abcdefghijklmnopabcdefghijklmnop' });
+  const missing = await call(createMcp(fake({ new_tab: { ok: false, reason: 'unreachable', message: 'did not answer' } }).bridge), 'use_as_new_tab');
+  assert.equal(missing.result.isError, true);
+  const help = missing.result.content[0].text;
+  for (const needed of [/Chrome/, /chrome:\/\/extensions/, /Load unpacked/, /chrome-extension/, /extension_id/, /export_scene/, /Use a scene file/]) assert.match(help, needed);
+  const refused = await call(createMcp(fake({ new_tab: { ok: false, reason: 'refused', message: 'The scene in this file has problems: x' } }).bridge), 'use_as_new_tab');
+  assert.match(refused.result.content[0].text, /problems: x/);
+  const bad = await call(createMcp(fake().bridge), 'use_as_new_tab', { extension_id: 'nope' });
+  assert.equal(bad.result.isError, true);
+});
+
+test('the guide for a first conversation ships with the tools', async () => {
+  const mcp = createMcp(fake().bridge);
+  const init = await mcp.handle({ jsonrpc: '2.0', id: 0, method: 'initialize', params: {} });
+  for (const needed of [/ask/i, /create_generated_scene/, /screenshot/, /use_as_new_tab/]) assert.match(init.result.instructions, needed);
+});
+
+test('update_scene says how to send the change when the patch is missing', async () => {
+  const f = fake();
+  const r = await call(createMcp(f.bridge), 'update_scene', { audio: { ambience: { kind: 'water' } } });
+  assert.equal(r.result.isError, true);
+  assert.match(r.result.content[0].text, /"patch"/);
+  assert.equal(f.sent.length, 0);
 });

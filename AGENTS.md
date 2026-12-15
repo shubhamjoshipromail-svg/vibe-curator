@@ -78,6 +78,17 @@ not support WebGL2 after you changed drawing code, suspect this first.
 `stage-math.ts` (with a test) or the drawing to `drawLiving` in `stage.ts`,
 and a label in the playground's `main.ts`. Check it in the browser.
 
+**It starts from one link.** A person pastes the repository's address into
+their agent and everything after that happens in the chat. `START.md` is the
+script the agent follows; `FIRST_CONVERSATION` in `packages/plugin/src/mcp.mjs`
+is the short form sent with the tools. Nothing is hosted by us, so do not add
+steps that need a published page. An agent with only a shell uses
+`vibe-curator call <tool>` (`src/cli.mjs`): the first call starts a background
+server, whose port and token are noted in `~/.vibe-curator/session.json`,
+readable by that user only. The command line has its own door on the server
+(`/cli/call`) and its own token; the page's token must not open it. When you
+add or change a tool, check `START.md` still tells the truth.
+
 **The page has one pitch.** Describe a scene, your own AI draws it, it becomes
 your new tab. The home page leads with that, and a scene drawn by code shows
 four panels (its own controls, look, sound, use it) with everything else under
@@ -195,7 +206,7 @@ studio.
    **Use as my new tab** in the studio (`packages/playground/src/newtab.ts`)
    sends the same scene-file text as an external message
    (`scene-handoff.ts`). The worker takes it only from the studio's origins
-   (the published page, or `localhost` / `127.0.0.1` on this machine), runs it
+   (`localhost` / `127.0.0.1` on this machine; the studio is never hosted), runs it
    through `checkSceneFile`, and stores it. It must never reach the preset
    path, and the preset path must never accept these origins; a test checks
    both. `checkSceneFile` also runs the shader guard on any code in the file.

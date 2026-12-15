@@ -1,6 +1,6 @@
 ---
 name: vibe-curator
-description: Use when asked to dither a picture or clip, make pixel-art, 1-bit, halftone, neon, text-mosaic or retro-screen looks, bring a still to life with rain, flame or flicker, add ambience or music, write a live shader effect over an image or video, or produce an animated wallpaper, GIF loop or self-playing page. Drives the vibe-curator tools.
+description: Use when asked to draw or describe a living scene, animated wallpaper or new tab background, or to dither a picture or clip, make pixel-art, 1-bit, halftone, neon, text-mosaic or retro-screen looks, bring a still to life with rain, flame or flicker, add ambience or music, write a live shader effect over an image or video, or produce an animated wallpaper, GIF loop or self-playing page. Drives the vibe-curator tools.
 ---
 
 # Vibe Curator
@@ -8,6 +8,16 @@ description: Use when asked to dither a picture or clip, make pixel-art, 1-bit, 
 You have tools that turn a picture or clip into a living, dithered scene shown
 in a browser tab on this machine. You write the look; the tab renders it. No
 keys needed, nothing uploaded.
+
+## Lead the conversation
+
+The person should not have to read anything. Ask what they want to see in one
+question, draw it, look at it yourself at least twice before you show it, then
+take changes in plain words. When they are happy, ask where it should live and
+put it there: `use_as_new_tab` for the Chrome new tab (it returns the steps to
+guide them through if the extension is missing), `export_scene` with `html`
+opened in an app window for the desktop, or a GIF or video to share. One
+question or instruction at a time.
 
 ## The loop
 

@@ -59,6 +59,7 @@ export async function createBridge({ webDir, port = 0, open = () => {}, connectW
   let lastSeen = 0;
   let lastOpened = 0;
   let onConnect = [];
+  let cli = null;             // { token, handle } once a server lets the command line in
 
   const give = (res, cmd) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(cmd)); };
   const plain = (res, status, text = '') => { res.writeHead(status, { 'Content-Type': 'text/plain' }); res.end(text); };
@@ -69,6 +70,15 @@ export async function createBridge({ webDir, port = 0, open = () => {}, connectW
       const host = req.headers.host;
       if (host !== `127.0.0.1:${p}` && host !== `localhost:${p}`) return plain(res, 403, 'Wrong host.');
       const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+
+      // The command line's own door, shut until a server opens it, with a token of its own.
+      if (path === '/cli/call') {
+        if (!cli || req.method !== 'POST' || req.headers['x-vibe-cli'] !== cli.token) return plain(res, 403, 'Missing or wrong token.');
+        const body = JSON.parse(await readBody(req));
+        const result = await cli.handle(String(body.tool ?? ''), body.arguments && typeof body.arguments === 'object' ? body.arguments : {});
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        return res.end(JSON.stringify(result));
+      }
 
       if (path.startsWith('/agent/')) {
         if (req.headers['x-vibe-token'] !== token) return plain(res, 403, 'Missing or wrong token.');
@@ -139,6 +149,12 @@ export async function createBridge({ webDir, port = 0, open = () => {}, connectW
     url,
     token,
     port: actualPort,
+
+    /** Let the command line call tools through this server. Returns the token it must send. */
+    allowCli(handle) {
+      cli = { token: randomBytes(24).toString('hex'), handle };
+      return cli.token;
+    },
 
     /** Make a local file fetchable by the page, once. Returns its address on this server. */
     offerFile(path) {

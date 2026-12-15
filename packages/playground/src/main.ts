@@ -14,7 +14,7 @@ import { createHome, type HomeActions } from './home';
 import { autoTags, library, newId, uniqueName, type Project } from './library';
 import { LOOKS, lookWorn } from './looks';
 import { buildAgentPrompt } from './prompt';
-import { EXTENSION_URL, sendToNewTab } from './newtab';
+import { EXTENSION_URL, extensionId, sendToNewTab } from './newtab';
 import {
   UNSUPPORTED_MESSAGE, blobToDataUrl, containSize, createSourceSlot, dataUrlToBlob, kindOfFile, loadSource,
   parseHexList, parsePastedEffect, type LoadedSource,
@@ -427,7 +427,7 @@ function studio() {
     const newTab: HTMLButtonElement = button('Use as my new tab', async () => {
       newTab.disabled = true;
       try {
-        const result = await sendToNewTab(await currentBundle());
+        const result = await api.useAsNewTab();
         if (result.ok) newTabNote.textContent = 'Done. Open a new tab to see it. It stays on this device.';
         else if (result.reason === 'refused') newTabNote.textContent = result.message;
         else {
@@ -743,6 +743,12 @@ function studio() {
       const result = await api.openBundle(found.bundle);
       if (result.ok) { project = { id: found.id, createdAt: found.createdAt, folder: found.folder }; name = found.name; dirty = false; buildPanel(); }
       return result;
+    },
+
+    async useAsNewTab(id) {
+      if (!hasSource) return { ok: false, reason: 'refused', message: 'There is no scene open yet.' };
+      if (id && /^[a-p]{32}$/.test(id)) { try { localStorage.setItem('vibe.extensionId', id); } catch { /* used for this call only */ } }
+      return sendToNewTab(await currentBundle(), undefined, id && /^[a-p]{32}$/.test(id) ? id : extensionId());
     },
 
     aiAvailable: () => ai.available(),

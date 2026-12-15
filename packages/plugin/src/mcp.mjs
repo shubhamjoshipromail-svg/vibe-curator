@@ -4,12 +4,38 @@
  */
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const IMAGE = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif', '.bmp', '.svg'];
 const VIDEO = ['.mp4', '.webm', '.mov', '.m4v'];
 const AUDIO = ['.mp3', '.wav', '.ogg', '.m4a', '.aac', '.flac', '.opus'];
 const EXT_OF = { 'image/png': '.png', 'image/gif': '.gif', 'video/webm': '.webm', 'video/mp4': '.mp4', 'text/html': '.html', 'application/json': '.vibe.json' };
 const FORMATS = ['png', 'gif', 'video', 'html', 'scene'];
+
+/** How to lead a person through it in chat. Sent with the handshake and printed by `vibe-curator tools`. */
+export const FIRST_CONVERSATION = [
+  'Vibe Curator: the person describes a scene, you draw it as code, it plays live in a browser tab on their machine, and it can become their new tab. Lead them through it in the chat; they should never have to read documentation.',
+  '1. Ask what they want to see, in one question. Offer two or three ideas if they have none. If they gave a picture or clip instead, use create_scene.',
+  '2. Call get_guide and follow its rules for a generated scene. Write the scene with create_generated_scene.',
+  '3. Take a screenshot and look at it, then another a few seconds later. Check movement direction, reflections, that the frame is full and that the subject stays in view. Fix what is wrong by sending the same name again. Do this at least twice before you show it.',
+  '4. Tell them it is playing in the tab, in one or two sentences, and ask what to change. Apply changes with the same name (the picture) or update_scene (look, colours, sound).',
+  '5. Ask where it should live, then do it: use_as_new_tab for the Chrome new tab; export_scene html and open it in an app window for the desktop; export_scene gif or video for a file to share. Guide any step only they can do (installing the extension) one instruction at a time.',
+  'Never describe a result you have not looked at. Nothing is uploaded and no key is needed; do not ask for one.',
+].join('\n');
+
+const NO_EXTENSION = (repo) => [
+  'The Vibe Curator extension did not answer, so the new tab is unchanged. It has to be version 0.2.0 or newer, in the same Chrome profile as the preview tab. Guide the person through one of these, one step at a time:',
+  '',
+  'A. Install it from this repository (two minutes, once):',
+  `   1. You run: npm ci && npm run build   in ${repo}/chrome-extension`,
+  '   2. They open chrome://extensions in Chrome, switch on Developer mode (top right), press "Load unpacked", and choose the folder',
+  `      ${repo}/chrome-extension/dist`,
+  '   3. They copy the ID shown on the Vibe Curator card (32 letters) and paste it to you.',
+  '   4. You call use_as_new_tab again with extension_id set to that ID. It is remembered after that.',
+  '   If the preview tab is not in Chrome, open its address in Chrome first.',
+  '',
+  'B. No install by you: call export_scene with format "scene", tell them where the file is, and have them open a new tab, press "Use a scene file" and pick it. This needs the extension too.',
+].join('\n');
 
 export function kindOfPath(path) {
   const ext = extname(path).toLowerCase();
@@ -63,6 +89,9 @@ export const TOOLS = [
   { name: 'direct_scene',
     description: 'Have a model that can see look at the open picture, place living effects (rain, flame sway, light flicker) where they belong, and choose an ambience. Runs on the person\'s own key; needs `generation.text`. If you can see the screenshot yourself you can do the same with update_scene at no cost to them.',
     inputSchema: obj({ hint: { type: 'string', description: 'Optional wish, e.g. "a stormy night".' } }) },
+  { name: 'use_as_new_tab',
+    description: 'Make the open scene the person\'s Chrome new tab, by handing it to the Vibe Curator extension in the same browser as the preview tab. Nothing leaves the machine. If the extension is missing or too old you get the exact steps to guide the person through; follow them one at a time. A new tab is silent: sound is left behind.',
+    inputSchema: obj({ extension_id: { type: 'string', description: 'Only for an extension loaded unpacked: the 32-letter ID shown on its card at chrome://extensions. Remembered once given.' } }) },
   { name: 'get_guide', description: 'Return the looks, dither modes, palettes, built-in effects, the allowed range of every scene field, and the contract for writing effects.', inputSchema: obj({}) },
 ];
 
@@ -70,7 +99,9 @@ const text = (t) => ({ content: [{ type: 'text', text: t }] });
 const failure = (t) => ({ content: [{ type: 'text', text: t }], isError: true });
 const sceneReply = (r, note) => (r.ok ? text(`${note}\n${JSON.stringify(r.scene, null, 2)}`) : failure(`Nothing was changed. Fix these and try again:\n${r.errors.join('\n')}`));
 
-export function createMcp(bridge, { cwd = process.cwd() } = {}) {
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+
+export function createMcp(bridge, { cwd = process.cwd(), repo = REPO } = {}) {
   const tools = {
     async create_scene({ path, builtin, look }) {
       if (builtin) return sceneReply(await bridge.send('open_builtin', { ref: String(builtin), look }), `Scene created. Preview: ${bridge.url}\nTake a screenshot to see it.`);
@@ -89,7 +120,10 @@ export function createMcp(bridge, { cwd = process.cwd() } = {}) {
       return sceneReply(r, `Scene created. Preview: ${bridge.url}\nTake a screenshot to see it.`);
     },
     async get_scene() { return sceneReply(await bridge.send('get_scene'), 'Current scene:'); },
-    async update_scene({ patch }) { return sceneReply(await bridge.send('patch', { patch }), 'Scene updated.'); },
+    async update_scene({ patch }) {
+      if (typeof patch !== 'object' || patch === null) return failure('Put the fields to change inside "patch", for example {"patch":{"tone":{"brightness":0.3}}}.');
+      return sceneReply(await bridge.send('patch', { patch }), 'Scene updated.');
+    },
     async add_effect(effect) { return sceneReply(await bridge.send('add_effect', { effect }), `Effect "${effect.name}" added.`); },
     async set_music({ path }) {
       if (!path) { await bridge.send('set_music', {}); return text('Music removed.'); }
@@ -139,6 +173,12 @@ export function createMcp(bridge, { cwd = process.cwd() } = {}) {
       const r = await bridge.send('direct_scene', hint ? { hint: String(hint) } : {}, 180_000);
       return text(`${r.rationale}\nPlaced ${r.living} living effects; ambience: ${r.ambience}. Take a screenshot to check them.`);
     },
+    async use_as_new_tab({ extension_id }) {
+      if (extension_id !== undefined && !/^[a-p]{32}$/.test(String(extension_id))) return failure('extension_id is the 32-letter ID on the extension\'s card at chrome://extensions (letters a to p only). Ask the person to copy it again.');
+      const r = await bridge.send('new_tab', extension_id ? { extensionId: String(extension_id) } : {});
+      if (r.ok) return text('Done: the scene is their new tab now. Ask them to open a new tab to see it. It is kept on this device and plays without sound.');
+      return failure(r.reason === 'refused' ? `The extension refused the scene: ${r.message}` : NO_EXTENSION(repo));
+    },
     async get_guide() { return text(JSON.stringify(await bridge.send('describe'), null, 2)); },
   };
 
@@ -151,7 +191,7 @@ export function createMcp(bridge, { cwd = process.cwd() } = {}) {
         case 'initialize':
           return reply({ protocolVersion: msg.params?.protocolVersion ?? '2024-11-05', capabilities: { tools: {} },
             serverInfo: { name: 'vibe-curator', version: '2.0.0' },
-            instructions: 'Turns a picture or clip into a living, dithered scene shown in a local browser tab. When the person describes something to see instead of giving a file, write it as code with create_generated_scene. Typical loop: get_guide, create_scene or create_generated_scene, screenshot, then update_scene or add_effect and screenshot again until it matches what was asked, then export_scene or save_project. A scene can also carry treatments, living effects, feel controls and sound: all are fields changed with update_scene.' });
+            instructions: FIRST_CONVERSATION });
         case 'ping': return reply({});
         case 'tools/list': return reply({ tools: TOOLS });
         case 'tools/call': {

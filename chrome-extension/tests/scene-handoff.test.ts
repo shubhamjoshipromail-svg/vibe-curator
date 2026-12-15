@@ -8,9 +8,9 @@ const file = JSON.stringify({ version: 1, scene, source: { kind: 'generated' } }
 const message = (over: Record<string, unknown> = {}) => ({ v: 1, type: SCENE_HANDOFF, requestId: 'web_0123456789abcdef', file, ...over });
 
 describe('a scene sent from the studio page with one press', () => {
-  it('is accepted only from the studio: the published page or a page on this machine', () => {
-    for (const origin of ['https://shubhamjoshipromail-svg.github.io', 'http://127.0.0.1:5180', 'http://localhost:41234', 'http://localhost']) expect(isStudioSender(origin)).toBe(true);
-    for (const origin of [undefined, '', 'https://evil.example', 'https://github.io', 'https://x.shubhamjoshipromail-svg.github.io.evil.example', 'https://localhost:5180', 'http://127.0.0.1.evil.example', 'http://localhost.evil.example:80', 'https://vibe-curator-production.up.railway.app', 'null']) expect(isStudioSender(origin)).toBe(false);
+  it('is accepted only from the studio, which is a page served from this machine', () => {
+    for (const origin of ['http://127.0.0.1:5180', 'http://localhost:41234', 'http://localhost']) expect(isStudioSender(origin)).toBe(true);
+    for (const origin of [undefined, '', 'https://evil.example', 'https://github.io', 'https://shubhamjoshipromail-svg.github.io', 'https://x.shubhamjoshipromail-svg.github.io.evil.example', 'https://localhost:5180', 'http://127.0.0.1.evil.example', 'http://localhost.evil.example:80', 'https://vibe-curator-production.up.railway.app', 'null']) expect(isStudioSender(origin)).toBe(false);
   });
 
   it('does not widen the preset handoff, which stays with the production site alone', () => {

@@ -9,13 +9,12 @@ import { checkSceneFile, type SceneFile } from './local-scene';
 
 export const SCENE_HANDOFF = 'scene-file:set';
 
-const PUBLISHED_STUDIO = 'https://shubhamjoshipromail-svg.github.io';
-/** A studio served from this machine: the plugin's preview tab or a dev server, on any port. */
+/** The studio is never hosted: it is the plugin's preview tab or a dev server on this machine, on any port. */
 const LOCAL_STUDIO = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
 const REQUEST_ID = /^[a-zA-Z0-9_-]{8,96}$/;
 
 export function isStudioSender(origin?: string): boolean {
-  return typeof origin === 'string' && (origin === PUBLISHED_STUDIO || LOCAL_STUDIO.test(origin));
+  return typeof origin === 'string' && LOCAL_STUDIO.test(origin);
 }
 
 export function isSceneHandoff(raw: unknown): boolean {
