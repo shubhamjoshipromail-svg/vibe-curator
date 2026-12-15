@@ -70,8 +70,24 @@ compile error comes back with the log and changes nothing, so fix and resend.
 ## 4. Hand it over and take changes in words
 
 Tell them it is playing in the tab, in a sentence or two, and name the
-sliders you gave it. Ask what to change. Apply changes to the picture by
-sending the same `name` again, and changes to the look, colours or sound with
+sliders you gave it. Ask what to change.
+
+A change to the picture is a small edit, never a rewrite. "Smaller glows" or
+"warmer lights" touches a line or two: read the code with `get_scene`, then
+replace just those lines. Everything else stays exactly as it was.
+
+```bash
+node ~/vibe-curator/packages/plugin/bin/vibe-curator.mjs call edit_generated_scene \
+  --json '{"edits":[{"find":"const float GLOW_SIZE = 0.030;","replace":"const float GLOW_SIZE = 0.015;"}]}'
+```
+
+An edit that does not match or does not compile changes nothing and says why.
+Send the whole scene again (same `name`) only when they want a different
+picture. They can also adjust it themselves in the tab: every number you
+named at the top of the code is a slider there, every colour a swatch, and
+the code itself can be edited live. So name your numbers, as the guide says.
+
+Change the look, colours or sound with
 `update_scene` (the guide lists eleven looks and five ambiences), for
 example `call update_scene --json '{"patch":{"tone":{"brightness":0.2}}}'`. Look at a
 screenshot after every change.

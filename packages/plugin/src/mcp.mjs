@@ -18,7 +18,7 @@ export const FIRST_CONVERSATION = [
   '1. Ask what they want to see, in one question. Offer two or three ideas if they have none. If they gave a picture or clip instead, use create_scene.',
   '2. Call get_guide and follow its rules for a generated scene. Write the scene with create_generated_scene.',
   '3. Take a screenshot and look at it, then another a few seconds later. Check movement direction, reflections, that the frame is full and that the subject stays in view. Fix what is wrong by sending the same name again. Do this at least twice before you show it.',
-  '4. Tell them it is playing in the tab, in one or two sentences, and ask what to change. Apply changes with the same name (the picture) or update_scene (look, colours, sound).',
+  '4. Tell them it is playing in the tab, in one or two sentences, and ask what to change. Apply a change to the picture with edit_generated_scene, which replaces only the lines involved (never rewrite the whole scene for a small change), and a change to the look, colours or sound with update_scene.',
   '5. Ask where it should live, then do it: use_as_new_tab for the Chrome new tab; export_scene html and open it in an app window for the desktop; export_scene gif or video for a file to share. Guide any step only they can do (installing the extension) one instruction at a time.',
   'Never describe a result you have not looked at. Nothing is uploaded and no key is needed; do not ask for one.',
 ].join('\n');
@@ -57,7 +57,10 @@ export const TOOLS = [
       name: { type: 'string', description: 'Short title, e.g. "Koi pond".' }, glsl: { type: 'string', description: 'vec4 scene(vec2 uv) and any helpers.' },
       params: { type: 'array', description: 'Up to 4 sliders, read in the code as uP0..uP3.', items: obj({ label: { type: 'string' }, min: { type: 'number' }, max: { type: 'number' }, value: { type: 'number' } }, ['label', 'min', 'max', 'value']) },
       look: { type: 'string', description: 'Optional starting look id from get_guide. Defaults to cinematic (fine grain, the scene\'s own colours). Giving a look starts afresh instead of refining.' } }, ['name', 'glsl']) },
-  { name: 'get_scene', description: 'Return the current scene document.', inputSchema: obj({}) },
+  { name: 'edit_generated_scene',
+    description: 'Change the open generated scene a little without rewriting it: replace pieces of its code. Use this for every follow-up ("smaller glows", "warmer lights", "slower water"); resend the whole scene only for a different picture. Read the code first with get_scene (generator.glsl). Each `find` must be copied exactly and match one place only. The result is compiled first; if an edit does not fit or does not compile, nothing changes and you are told why. Sliders, look, colours and sound are kept.',
+    inputSchema: obj({ edits: { type: 'array', description: 'Replacements, applied in order.', items: obj({ find: { type: 'string', description: 'Text exactly as it is in the code, long enough to appear once.' }, replace: { type: 'string' } }, ['find', 'replace']) } }, ['edits']) },
+  { name: 'get_scene', description: 'Return the current scene document. For a generated scene its code is in generator.glsl.', inputSchema: obj({}) },
   { name: 'update_scene',
     description: 'Change the scene with a JSON merge patch: send only the fields to change, e.g. {"dither":{"mode":"atkinson","grid":240},"tone":{"brightness":0.3}}. Arrays replace whole. If anything is out of range nothing changes and every problem is listed.',
     inputSchema: obj({ patch: { type: 'object', description: 'Partial scene document.' } }, ['patch']) },
@@ -137,6 +140,10 @@ export function createMcp(bridge, { cwd = process.cwd(), repo = REPO } = {}) {
       if (!String(glsl ?? '').trim()) return failure('Give the scene\'s code in `glsl`: one function `vec4 scene(vec2 uv)`.');
       const r = await bridge.send('create_generated', { generated: { name: String(name ?? 'Generated scene'), glsl: String(glsl), params: Array.isArray(params) ? params : [] }, ...(look ? { look: String(look) } : {}) });
       return sceneReply(r, `Generated scene is running. Preview: ${bridge.url}\nTake a screenshot now, and another a few seconds later to judge the movement.`);
+    },
+    async edit_generated_scene({ edits }) {
+      if (!Array.isArray(edits) || !edits.length) return failure('Give `edits`: a list of {"find":"text copied from the code","replace":"what to put there"}. Read the code with get_scene first.');
+      return sceneReply(await bridge.send('edit_generated', { edits }), 'Edited; the rest of the scene is untouched. Take a screenshot to check it.');
     },
     async save_project({ name, copy }) {
       const r = await bridge.send('save_project', { name, copy: Boolean(copy) });

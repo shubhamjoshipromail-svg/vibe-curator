@@ -51,6 +51,7 @@ port and token are kept in `~/.vibe-curator/session.json`, readable only by you.
 | `screenshot` | Returns a PNG of the scene as it looks now |
 | `export_scene` | Saves PNG, GIF, video, a self-playing HTML page or a scene file |
 | `save_project`, `list_projects`, `open_project` | Keep scenes in the library in the preview tab and reopen them |
+| `edit_generated_scene` | Changes a generated scene a little by replacing pieces of its code; compiled first, and nothing changes if an edit does not fit |
 | `use_as_new_tab` | Hands the open scene to the Vibe Curator extension in the same browser, or returns the steps to guide the person through installing it |
 | `generate_image`, `generate_music`, `direct_scene` | Optional. Make a picture, music or a living scene with a provider key of your own |
 

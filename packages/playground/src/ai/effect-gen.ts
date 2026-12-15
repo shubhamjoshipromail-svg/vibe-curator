@@ -6,6 +6,7 @@
  */
 import { EFFECT_CONTRACT, SCENE_CONTRACT, type Scene, type SceneEffect } from '@vibe-curator/engine';
 import { extractJson } from './json';
+import { applyEdits } from '../knobs';
 
 export const EFFECT_SCHEMA = {
   type: 'object',
@@ -164,4 +165,48 @@ export async function createGeneratedScene(req: GeneratedRequest, deps: EffectDe
     }
   }
   return { ...best, reviews };
+}
+
+export const TWEAK_SCHEMA = {
+  type: 'object',
+  properties: {
+    notes: { type: 'string', description: 'One short sentence saying what you changed.' },
+    edits: {
+      type: 'array',
+      description: 'The smallest set of replacements that makes the change.',
+      items: {
+        type: 'object',
+        properties: { find: { type: 'string', description: 'Text copied exactly from the code, long enough to match one place only.' }, replace: { type: 'string' } },
+        required: ['find', 'replace'],
+        additionalProperties: false,
+      },
+    },
+    params: { ...EFFECT_SCHEMA.properties.params, description: 'Only when the sliders themselves change: the whole new list, in uP0..uP3 order.' },
+  },
+  required: ['notes', 'edits'],
+  additionalProperties: false,
+};
+
+const SCENE_TWEAK = `${SCENE_CONTRACT}
+
+You are changing a scene that already works. Do NOT rewrite it. Return edits: each one a piece of
+text copied exactly from the code and what to put in its place. Change as little as possible, keep
+everything the person did not mention exactly as it is, and make each "find" long enough that it
+appears once only. Leave params out unless a slider is added, removed or renamed.`;
+
+/** Change a working scene a little: the model returns a few replacements, not the whole code. */
+export async function tweakGeneratedScene(req: GeneratedRequest & { previous: NonNullable<GeneratedRequest['previous']> }, deps: EffectDeps): Promise<GeneratedResult> {
+  const base = `Change asked for: ${req.prompt}\n\nThe scene now:\n\n${req.previous.glsl}\n\nIts sliders, in uP0..uP3 order: ${JSON.stringify(req.previous.params)}`;
+  let complaint = '';
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    deps.onAttempt?.(attempt);
+    const raw = (extractJson(await deps.ask(SCENE_TWEAK, complaint ? `${base}\n\nYour previous edits were rejected:\n\n${complaint}\n\nSend corrected edits against the scene above, which is unchanged.` : base)) ?? {}) as { notes?: unknown; edits?: unknown; params?: unknown };
+    const edited = applyEdits(req.previous.glsl, raw.edits);
+    if (!edited.ok) { complaint = edited.error; continue; }
+    const checked = deps.check(edited.glsl);
+    if (!checked.ok) { complaint = `After your edits the code did not compile:\n${checked.log}`; continue; }
+    const params = Array.isArray(raw.params) && raw.params.length ? (raw.params as SceneEffect['params']).slice(0, 4) : req.previous.params;
+    return { name: req.previous.name, generator: { glsl: edited.glsl, params }, notes: String(raw.notes ?? ''), attempts: attempt, reviews: 0 };
+  }
+  throw new Error(`The model could not make that change in three tries, so the scene is as it was. The last complaint was:\n${complaint}`);
 }

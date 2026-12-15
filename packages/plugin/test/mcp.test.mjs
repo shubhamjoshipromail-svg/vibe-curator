@@ -19,7 +19,7 @@ test('answers the MCP handshake and lists its tools', async () => {
   assert.equal(init.result.serverInfo.name, 'vibe-curator');
   assert.equal(await mcp.handle({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
   const list = await mcp.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-  assert.deepEqual(list.result.tools.map((t) => t.name), ['create_scene', 'create_generated_scene', 'get_scene', 'update_scene', 'add_effect', 'set_music', 'screenshot', 'export_scene', 'save_project', 'list_projects', 'open_project', 'generate_image', 'generate_music', 'direct_scene', 'use_as_new_tab', 'get_guide']);
+  assert.deepEqual(list.result.tools.map((t) => t.name), ['create_scene', 'create_generated_scene', 'edit_generated_scene', 'get_scene', 'update_scene', 'add_effect', 'set_music', 'screenshot', 'export_scene', 'save_project', 'list_projects', 'open_project', 'generate_image', 'generate_music', 'direct_scene', 'use_as_new_tab', 'get_guide']);
   for (const t of list.result.tools) assert.equal(t.inputSchema.type, 'object');
   const unknown = await mcp.handle({ jsonrpc: '2.0', id: 3, method: 'nope' });
   assert.equal(unknown.error.code, -32601);
@@ -178,4 +178,15 @@ test('update_scene says how to send the change when the patch is missing', async
   assert.equal(r.result.isError, true);
   assert.match(r.result.content[0].text, /"patch"/);
   assert.equal(f.sent.length, 0);
+});
+
+test('edit_generated_scene sends small edits to the page instead of the whole code', async () => {
+  const f = fake();
+  const r = await call(createMcp(f.bridge), 'edit_generated_scene', { edits: [{ find: 'GLOW = 0.03', replace: 'GLOW = 0.015' }] });
+  assert.match(r.result.content[0].text, /screenshot/i);
+  assert.deepEqual(f.sent[0], { type: 'edit_generated', edits: [{ find: 'GLOW = 0.03', replace: 'GLOW = 0.015' }] });
+  const none = await call(createMcp(fake().bridge), 'edit_generated_scene', {});
+  assert.equal(none.result.isError, true);
+  const refused = await call(createMcp(fake({ edit_generated: { ok: false, errors: ['Edit 1: not found in the code.'] } }).bridge), 'edit_generated_scene', { edits: [{ find: 'x', replace: 'y' }] });
+  assert.match(refused.result.content[0].text, /Edit 1: not found/);
 });

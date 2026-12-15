@@ -74,3 +74,36 @@ describe('letting the model see its scene', () => {
     expect(failing.generator.glsl).toContain('vec4(0.5)');
   });
 });
+
+describe('changing a scene a little, in words', () => {
+  const SCENE = { name: 'pond', glsl: 'const float GLOW = 0.03;\nvec4 scene(vec2 uv){ return vec4(GLOW); }', params: [{ label: 'Flies', min: 0, max: 40, value: 12 }] };
+  it('asks for edits, not a rewrite, and applies them to the code as it stands', async () => {
+    const asked: string[] = [];
+    const { tweakGeneratedScene } = await import('../src/ai/effect-gen');
+    const out = await tweakGeneratedScene({ prompt: 'smaller glow', previous: SCENE }, {
+      ask: async (system, user) => { asked.push(system, user); return JSON.stringify({ notes: 'Halved the glow.', edits: [{ find: 'GLOW = 0.03', replace: 'GLOW = 0.015' }] }); },
+      check: () => ({ ok: true, log: '' }),
+    });
+    expect(out.generator.glsl).toBe('const float GLOW = 0.015;\nvec4 scene(vec2 uv){ return vec4(GLOW); }');
+    expect(out.generator.params).toEqual(SCENE.params);
+    expect(out.notes).toBe('Halved the glow.');
+    expect(out.name).toBe('pond');
+    expect(asked[0]).toMatch(/edits/i);
+    expect(asked[1]).toMatch(/smaller glow[\s\S]*const float GLOW = 0\.03/);
+  });
+  it('sends back an edit that did not fit or did not compile, and gives up without harming the scene', async () => {
+    const { tweakGeneratedScene } = await import('../src/ai/effect-gen');
+    const replies = [{ notes: '', edits: [{ find: 'nowhere', replace: 'x' }] }, { notes: '', edits: [{ find: 'vec4(GLOW)', replace: 'vec4(broken)' }] }, { notes: 'ok', edits: [{ find: 'vec4(GLOW)', replace: 'vec4(GLOW * 2.0)' }], params: [{ label: 'Size', min: 0, max: 1, value: 0.5 }] }];
+    const asked: string[] = [];
+    const out = await tweakGeneratedScene({ prompt: 'brighter', previous: SCENE }, {
+      ask: async (_s, user) => { asked.push(user); return JSON.stringify(replies.shift()); },
+      check: (glsl) => ({ ok: !glsl.includes('broken'), log: 'ERROR: broken undeclared' }),
+    });
+    expect(asked[1]).toMatch(/not found/i);
+    expect(asked[2]).toMatch(/broken undeclared/);
+    expect(out.generator.glsl).toContain('GLOW * 2.0');
+    expect(out.generator.params).toEqual([{ label: 'Size', min: 0, max: 1, value: 0.5 }]);
+    expect(out.attempts).toBe(3);
+    await expect(tweakGeneratedScene({ prompt: 'x', previous: SCENE }, { ask: async () => JSON.stringify({ notes: '', edits: [{ find: 'nowhere', replace: 'x' }] }), check: () => ({ ok: true, log: '' }) })).rejects.toThrow(/three tries/);
+  });
+});

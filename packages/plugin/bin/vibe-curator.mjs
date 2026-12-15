@@ -32,7 +32,7 @@ if (args.includes('--help') || args.includes('-h')) {
   vibe-curator stop                 stop the background server that "call" started
   vibe-curator --open               open the page in your browser and keep serving it
 
-Everything runs on this machine. VIBE_PORT chooses the port; VIBE_BROWSER=default opens your default browser instead of Chrome.`);
+Everything runs on this machine. VIBE_PORT chooses the port; VIBE_BROWSER=default opens your default browser instead of Chrome; VIBE_BROWSER=none opens nothing and prints the address.`);
   process.exit(0);
 }
 
@@ -76,6 +76,8 @@ if (!webDir) {
 }
 
 function openBrowser(url) {
+  // VIBE_BROWSER=none: say where the page is and let the person (or a test) open it.
+  if (process.env.VIBE_BROWSER === 'none') { console.error(`vibe-curator: open ${url}`); return; }
   const usual = process.platform === 'darwin' ? ['open', [url]]
     : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]]
     : ['xdg-open', [url]];

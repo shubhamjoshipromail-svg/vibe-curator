@@ -13,7 +13,9 @@ keys needed, nothing uploaded.
 
 The person should not have to read anything. Ask what they want to see in one
 question, draw it, look at it yourself at least twice before you show it, then
-take changes in plain words. When they are happy, ask where it should live and
+take changes in plain words. A change to a generated scene is a small edit
+with `edit_generated_scene` (read the code with `get_scene`, replace the lines
+involved), never a rewrite of the whole scene. When they are happy, ask where it should live and
 put it there: `use_as_new_tab` for the Chrome new tab (it returns the steps to
 guide them through if the extension is missing), `export_scene` with `html`
 opened in an app window for the desktop, or a GIF or video to share. One

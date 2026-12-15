@@ -15,6 +15,7 @@ import { autoTags, library, newId, uniqueName, type Project } from './library';
 import { LOOKS, lookWorn } from './looks';
 import { buildAgentPrompt } from './prompt';
 import { EXTENSION_URL, extensionId, sendToNewTab } from './newtab';
+import { applyEdits, findColours, findNumbers, setColour, setNumber } from './knobs';
 import {
   UNSUPPORTED_MESSAGE, blobToDataUrl, containSize, createSourceSlot, dataUrlToBlob, kindOfFile, loadSource,
   parseHexList, parsePastedEffect, type LoadedSource,
@@ -135,6 +136,9 @@ function studio() {
   let dirty = false;
   let drawRegionFor: number | null = null;
   const openSections = new Set<string>(['This scene', 'Look', 'Use it']);
+  // The code a generated scene had when it was opened, so any amount of editing can be undone in one press.
+  let firstCode: { ref: string; glsl: string } | null = null;
+  let codeOpen = false;
   const agentStatus = el('p', { class: 'agent-status' });
   // Eight bars that move with the sound, so it is plain when effects have something to react to.
   const meter = el('div', { class: 'meter' }, Array.from({ length: 8 }, () => el('span')));
@@ -414,11 +418,51 @@ function studio() {
 
     const gen = scene.source.kind === 'generated' ? scene.generator : undefined;
     const copyCode: HTMLButtonElement = button('Copy its code', () => copy(copyCode, gen?.glsl ?? ''));
+    if (gen && firstCode?.ref !== scene.source.ref) firstCode = { ref: scene.source.ref, glsl: gen.glsl };
+    // Fine-tuning rewrites one number or colour in the code itself. One change a frame is plenty, and each is a recompile.
+    let queued: string | null = null;
+    const setCode = (glsl: string) => {
+      if (queued === null) requestAnimationFrame(() => { const next = queued!; queued = null; change((s) => { s.generator!.glsl = next; }); });
+      queued = glsl;
+    };
+    const live = () => queued ?? scene.generator!.glsl;
+    const numbers = gen ? findNumbers(gen.glsl) : [];
+    const colours = gen ? findColours(gen.glsl).slice(0, 12) : [];
+    const swatches = colours.map((c) => {
+      let now = c.hex;
+      const input = el('input', { type: 'color', value: c.hex, title: `Used ${c.uses} time${c.uses === 1 ? '' : 's'}` });
+      input.addEventListener('input', () => { setCode(setColour(live(), now, input.value)); now = input.value; });
+      return input;
+    });
+    const codeBox = el('textarea', { class: 'code', rows: 14, spellcheck: false, value: gen?.glsl ?? '' });
+    const codeNote = el('p', { class: 'sub', textContent: 'Changes run as you type. If the code has a mistake, the picture stays as it was.' });
+    codeNote.setAttribute('role', 'status');
+    let typing = 0;
+    codeBox.addEventListener('input', () => {
+      clearTimeout(typing);
+      typing = window.setTimeout(() => {
+        const checked = runtime.renderer.checkGenerator(codeBox.value);
+        codeNote.className = checked.ok ? 'sub' : 'notice';
+        codeNote.textContent = checked.ok ? 'Running.' : checked.log.trim().split('\n').slice(0, 4).join('\n');
+        if (checked.ok) change((s) => { s.generator!.glsl = codeBox.value; });
+      }, 350);
+    });
+    const codeFold = el('details', { class: 'making-fold' }, [
+      el('summary', { textContent: 'Edit the code' }), codeBox, codeNote,
+      el('div', { class: 'row' }, [button('Show sliders for my changes', () => buildPanel()), copyCode]),
+    ]);
+    codeFold.open = codeOpen;
+    codeFold.addEventListener('toggle', () => { codeOpen = codeFold.open; });
+    const changed = Boolean(gen && firstCode && firstCode.glsl !== gen.glsl);
     const generatedFields: Node[] = gen ? [
-      el('p', { class: 'sub', textContent: 'This whole picture is drawn by code, live. These are the controls its author gave it.' }),
+      el('p', { class: 'sub', textContent: 'This whole picture is drawn by code, live. Adjust it here; nothing is redrawn from scratch.' }),
       ...gen.params.map((p, j) => slider(p.label, { min: p.min, max: p.max, step: (p.max - p.min) / 200, value: p.value, format: num }, (v) => change((s) => { s.generator!.params[j].value = v; }))),
+      ...(numbers.length ? [el('h3', { textContent: 'Fine-tune' }),
+        ...numbers.map((k) => slider(k.label, { min: k.min, max: k.max, step: (k.max - k.min) / 300, value: k.value, format: (v) => String(Number(v.toPrecision(3))) }, (v) => setCode(setNumber(live(), k.name, v))))] : []),
+      ...(swatches.length ? [el('h3', { textContent: 'Its colours' }), el('div', { class: 'swatches' }, swatches)] : []),
       ...ai.sceneFields(),
-      copyCode,
+      codeFold,
+      ...(changed ? [button('Back to how it was made', () => { const glsl = firstCode!.glsl; change((s) => { s.generator!.glsl = glsl; }, true); })] : []),
     ] : [];
 
     // One press to the new tab. When the extension is not in this browser, the scene file is saved instead, with what to do next.
@@ -749,6 +793,15 @@ function studio() {
       if (!hasSource) return { ok: false, reason: 'refused', message: 'There is no scene open yet.' };
       if (id && /^[a-p]{32}$/.test(id)) { try { localStorage.setItem('vibe.extensionId', id); } catch { /* used for this call only */ } }
       return sendToNewTab(await currentBundle(), undefined, id && /^[a-p]{32}$/.test(id) ? id : extensionId());
+    },
+
+    editGenerated(edits) {
+      if (!hasSource || scene.source.kind !== 'generated' || !scene.generator) return refused(['The open scene is not a generated one. Use create_generated_scene first.']);
+      const edited = applyEdits(scene.generator.glsl, edits);
+      if (!edited.ok) return refused([edited.error]);
+      const compiled = runtime.renderer.checkGenerator(edited.glsl);
+      if (!compiled.ok) return refused([`After the edit the scene did not compile, so nothing changed:\n${compiled.log}`]);
+      return api.setScene({ ...scene, generator: { ...scene.generator, glsl: edited.glsl } });
     },
 
     aiAvailable: () => ai.available(),

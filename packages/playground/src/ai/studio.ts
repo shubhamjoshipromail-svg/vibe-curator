@@ -9,7 +9,7 @@ import type { Scene, SceneEffect } from '@vibe-curator/engine';
 import type { SceneResult } from '../api';
 import { button, el, select } from '../ui';
 import { DIRECTOR_SCHEMA, DIRECTOR_SYSTEM, planToPatch, type Plan } from './direct';
-import { EFFECT_SCHEMA, createEffect, createGeneratedScene, type EffectResult, type GeneratedResult, type MakingStep } from './effect-gen';
+import { EFFECT_SCHEMA, TWEAK_SCHEMA, createEffect, createGeneratedScene, tweakGeneratedScene, type EffectResult, type GeneratedResult, type MakingStep } from './effect-gen';
 import { buildScenePrompt } from '../prompt';
 import { extractJson } from './json';
 import {
@@ -55,6 +55,8 @@ export interface Ai {
   generateImage(prompt: string, style?: string): Promise<SceneResult>;
   /** Write a whole animated picture as code. If a generated scene is open, `change` reworks it instead. */
   generateScene(prompt: string, change?: boolean): Promise<GeneratedResult>;
+  /** Change the open generated scene a little: the model sends a few edits to its code, not a new scene. */
+  tweakScene(prompt: string): Promise<GeneratedResult>;
   generateMusic(prompt: string): Promise<{ music: string; provider: string }>;
   directScene(hint?: string): Promise<{ rationale: string; living: number; ambience: string }>;
 }
@@ -152,6 +154,23 @@ const drafts = { effect: '', change: '', picture: '', style: STYLES[0], music: '
     if (!opened.ok) throw new Error(opened.errors.join('\n'));
     if (making) making.name = result.name;
     done(`${previous ? 'Reworked' : 'Made'} "${result.name}". What it fixed along the way is under "How it was made".`);
+    return result;
+  });
+
+  const tweakScene: Ai['tweakScene'] = (prompt) => job('Changing the scene', async (signal, progress, done) => {
+    if (!prompt.trim()) throw new Error('Say what to change first.');
+    const open = host.scene();
+    if (open?.source.kind !== 'generated' || !open.generator) throw new Error('Open a scene drawn by code first.');
+    progress('Changing just that part…');
+    const result = await tweakGeneratedScene({ prompt: prompt.trim(), previous: { name: open.source.ref, glsl: open.generator.glsl, params: open.generator.params } }, {
+      ask: (system, user) => ask({ system, user, schema: TWEAK_SCHEMA, job: 'scene' }, signal),
+      check: host.checkGenerator,
+      onAttempt: (n) => { if (n > 1) progress(`That edit did not fit. Asking again (try ${n} of 3)…`); },
+    });
+    const opened = host.openGenerated({ name: result.name, ...result.generator });
+    if (!opened.ok) throw new Error(opened.errors.join('\n'));
+    drafts.rework = '';
+    done(result.notes || 'Changed.');
     return result;
   });
 
@@ -407,14 +426,17 @@ const drafts = { effect: '', change: '', picture: '', style: STYLES[0], music: '
     const can = capabilities(settings()).text;
     const out: Node[] = [el('h3', { textContent: 'Change it in words' })];
     if (can) {
-      const go = button(`Rework it with ${PROVIDER_NAMES[can]}`, run(() => generateScene(drafts.rework, true)), 'primary');
-      go.disabled = Boolean(busy);
-      out.push(area('rework', 'How to change the scene', 'Say what to change: make it night, add fog, slow everything down'), el('div', { class: 'row' }, [go, ...(busy ? [button('Stop', () => busy?.stop.abort())] : [])]));
+      const go = button('Change just that', run(() => tweakScene(drafts.rework)), 'primary');
+      const redo = button('Redraw the whole scene', run(() => generateScene(drafts.rework, true)));
+      go.title = `${PROVIDER_NAMES[can]} edits the part you name and leaves the rest. A few seconds.`;
+      redo.title = 'Writes it again from the start and reviews it twice. A few minutes.';
+      go.disabled = redo.disabled = Boolean(busy);
+      out.push(area('rework', 'What to change', 'Make the glows smaller. Warmer lights. Slow the water down.'), el('div', { class: 'row' }, [go, redo, ...(busy ? [button('Stop', () => busy?.stop.abort())] : [])]));
       const line = el('p', { class: failed ? 'notice' : 'sub ai-status', textContent: status });
       line.setAttribute('role', 'status');
       out.push(line);
     } else {
-      out.push(el('p', { class: 'sub', textContent: 'Ask the agent connected through the plugin to change it, or add a key and type the change here.' }), button('Add a key', openKeys));
+      out.push(el('p', { class: 'sub', textContent: 'Tell your agent what to change and it edits just that part. Or add a key and type the change here.' }), button('Add a key', openKeys));
     }
     if (making && making.steps.length && (busy || making.name === scene.source.ref)) {
       const how = el('details', { class: 'making-fold' }, [el('summary', { textContent: busy ? 'Watch it being made' : 'How it was made' }), makingView()]);
@@ -481,6 +503,6 @@ const drafts = { effect: '', change: '', picture: '', style: STYLES[0], music: '
   return {
     available: () => capabilities(settings()),
     useSessionKeys(keys) { session = keys; host.rebuild(); },
-    openKeys, openPicture, openScene, sceneFields, section, generateEffect, generateScene, generateImage, generateMusic, directScene,
+    openKeys, openPicture, openScene, sceneFields, section, generateEffect, generateScene, tweakScene, generateImage, generateMusic, directScene,
   };
 }

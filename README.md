@@ -51,6 +51,10 @@ Nothing needs an account or a server of ours, and nothing is uploaded.
    preview tab opens on your machine.
 2. **You say what you want to see.** The agent draws it, checks its own work
    and shows you. Ask for changes in plain words: *make it night, add fog*.
+   A change edits the line or two involved, in seconds; nothing is redrawn
+   from scratch. You can also adjust it yourself in the tab: the scene's
+   sizes, speeds and counts are sliders, its colours are swatches, and the
+   code is there to edit live if you want to.
 3. **You say where it goes.**
    - **New tab:** the agent hands it to the
      [Vibe Curator Chrome extension](https://chromewebstore.google.com/detail/vibe-curator/niamjnjkmfnlpcejieffodipboacfdnm).
@@ -90,7 +94,7 @@ a sentence by itself, showing each draft as it arrives. See
 The engine underneath is a dithering renderer, and it works on your own
 media too. Drop in an image or a video, pick a look, add rain or a swaying
 flame to part of a still, and export it the same ways. Your agent gets
-sixteen tools for this: create a scene from a file, change anything about it,
+seventeen tools for this: create a scene from a file, change anything about it,
 write a new effect as a shader, attach music, take a screenshot to check its
 own work, save and export.
 

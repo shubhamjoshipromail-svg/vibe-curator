@@ -188,3 +188,9 @@ details h3:first-child { margin-top: 0; }
 details details { margin-left: 0; }
 .ai-dialog h3 { margin: 8px 0 0; font-size: 14px; font-weight: 600; }
 .ai-dialog .notice:empty { display: none; }
+
+/* Editing a scene after it is made */
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.swatches input[type="color"] { width: 30px; height: 30px; padding: 0; border: 1px solid var(--line, #333); border-radius: 6px; background: none; cursor: pointer; }
+textarea.code { width: 100%; box-sizing: border-box; margin-top: 8px; font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; overflow: auto; tab-size: 2; resize: vertical; }
+.making-fold .notice { white-space: pre-wrap; font: 11px/1.4 ui-monospace, Menlo, monospace; }

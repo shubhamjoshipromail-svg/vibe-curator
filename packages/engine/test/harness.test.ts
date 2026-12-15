@@ -112,6 +112,10 @@ describe('what the scene contract teaches', () => {
     expect(SCENE_CONTRACT).toMatch(/vec2 p = vec2\(\(uv\.x - 0\.5\) \* uResolution\.x \/ uResolution\.y, 0\.5 - uv\.y\);/);
     expect(SCENE_CONTRACT).toMatch(/p\.y is UP/);
   });
+  it('asks for numbers to be named, so a person can adjust a scene without a rewrite', () => {
+    expect(SCENE_CONTRACT).toMatch(/Name your numbers/);
+    expect(SCENE_CONTRACT).toMatch(/const float [A-Z_]+ = [\d.]+; \/\/ /);
+  });
   it('carries the physical checks, which are also exported for a reviewer', () => {
     for (const rule of [/falls? DOWN/i, /mirror/i, /in front of the water/i, /one light/i, /The subject stays/]) {
       expect(SCENE_CHECKLIST).toMatch(rule);

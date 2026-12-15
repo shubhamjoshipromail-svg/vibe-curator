@@ -120,6 +120,17 @@ written the usual way otherwise runs upside down (rain fell upward). The rendere
 target at about twice the grid, then treats that as the picture, so tone, feel,
 effects and every look apply. Treatments and living effects are refused on one.
 
+**Editing a generated scene after it is made** never redoes it. `knobs.ts` in
+the playground holds the three exact changes to a scene's code: a number it
+named (`const float NAME = 1.0; // what it is`, one per line, becomes a
+slider), a `vec3` colour it wrote (a swatch) and a find-and-replace edit that
+must match one place. The page's "Fine-tune", "Its colours" and "Edit the
+code" use them; the agent's `edit_generated_scene` and the page's "Change
+just that" (`tweakGeneratedScene`, one model call, no review) send edits.
+Everything is compiled before it is applied. The contract tells writers to
+name their numbers; older scenes that did not still get colours, the code
+box and edits in words.
+
 **Add an ambience.** Add the kind to `AMBIENCE_KINDS` in `audio-math.ts` and
 `scene.ts`, and its recipe to `audio.ts`. Ambience is synthesised; do not add
 audio files.

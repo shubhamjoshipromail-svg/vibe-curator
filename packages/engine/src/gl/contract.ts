@@ -103,6 +103,10 @@ export const SCENE_CHECKLIST: string = [
 
 /** A small complete scene that does the things the contract asks for. Sliders: Fish, Swim speed, Light. */
 const SCENE_EXAMPLE = `
+const float FISH_SIZE = 0.08; // how large the smallest fish is
+const float TAIL_SWING = 0.22; // how far the tail swings as it swims
+const float SWIM_SPEED = 0.10; // how fast the slowest fish circles
+
 float fbm(vec2 p) {
   float a = 0.5, v = 0.0;
   for (int i = 0; i < 4; i++) { v += a * noise21(p); p = p * 2.03 + vec2(17.0, 9.0); a *= 0.5; }
@@ -113,17 +117,17 @@ float fbm(vec2 p) {
 // (l.x runs tail -1 to nose +1), so markings drawn with l bend with the fish.
 float fish(vec2 p, float i, float t, out vec2 l) {
   float h = hash11(i * 7.31 + 1.0), g = hash11(i * 3.17 + 5.0);
-  float a = t * (0.10 + 0.07 * h) + h * 6.283;
+  float a = t * (SWIM_SPEED + 0.07 * h) + h * 6.283;
   vec2 c = vec2(cos(a) * (0.40 + 0.25 * g), sin(a) * (0.20 + 0.12 * h) + 0.06 * cos(a * 1.7));
   float b = a + 0.03;
   vec2 ahead = vec2(cos(b) * (0.40 + 0.25 * g), sin(b) * (0.20 + 0.12 * h) + 0.06 * cos(b * 1.7));
   vec2 dir = normalize(ahead - c);
-  float size = 0.08 + 0.05 * g;
+  float size = FISH_SIZE + 0.05 * g;
   vec2 q = p - c;
   l = vec2(dot(q, dir), dot(q, vec2(-dir.y, dir.x))) / size;
   // The swimming wave: travels head to tail and grows toward the tail.
   float back = smoothstep(0.7, -1.8, l.x);
-  l.y += sin(l.x * 2.6 + t * 4.0 + i * 2.1) * 0.22 * back * back;
+  l.y += sin(l.x * 2.6 + t * 4.0 + i * 2.1) * TAIL_SWING * back * back;
   float x = clamp(l.x, -1.0, 1.0);
   float w = 0.29 * sqrt(max(0.0, 1.0 - x * x)) * mix(0.42, 1.0, smoothstep(-1.0, 0.25, x)) + 0.035;
   float body = length(vec2(l.x - x, max(abs(l.y) - w, 0.0))) + min(abs(l.y) - w, 0.0);
@@ -225,6 +229,12 @@ export const SCENE_CONTRACT: string = [
   "- Expose two to four sliders people will actually want (\"Fish\", \"Current\", \"Bloom speed\",",
   "  \"Depth of water\") and use every one of them. Use uEnergy and audio() only to add to motion",
   "  that already exists.",
+  "- Name your numbers. Every size, speed, count, brightness and position a person might want to",
+  "  change later goes at the top, one per line, with a comment saying what it is:",
+  "      const float GLOW_SIZE = 0.03; // how wide each firefly's glow is",
+  "  and the code uses the name. The page turns each one into a slider and each vec3(r, g, b)",
+  "  colour into a swatch, so a person can adjust the scene without anything being rewritten.",
+  "  Six to twelve named numbers is right. Write colours as plain vec3 literals, 0 to 1.",
   "",
   ...SCENE_CHECKLIST.split('\n'),
   "",

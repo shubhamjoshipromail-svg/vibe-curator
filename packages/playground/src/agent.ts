@@ -42,6 +42,7 @@ async function run(api: PageApi, cmd: Command, token: string): Promise<unknown> 
     case 'list_projects': return api.listProjects();
     case 'open_project': return api.openProject(String(cmd.id));
     case 'create_generated': return api.createGenerated(cmd.generated, cmd.look as string | undefined);
+    case 'edit_generated': return api.editGenerated(cmd.edits);
     case 'generate_scene': return api.generateScene(String(cmd.prompt ?? ''));
     case 'generate_image': return api.generateImage(String(cmd.prompt ?? ''), cmd.style as string | undefined);
     case 'generate_music': return api.generateMusic(String(cmd.prompt ?? ''));
