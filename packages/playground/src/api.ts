@@ -11,7 +11,7 @@ export interface PageApi {
   patchScene(patch: unknown): SceneResult;
   addEffect(effect: unknown): SceneResult;
   screenshot(): Promise<Blob>;
-  exportAs(format: string, options?: { seconds?: number; fps?: number; scale?: number }): Promise<Blob>;
+  exportAs(format: string, options?: { seconds?: number; fps?: number; scale?: number; caption?: string }): Promise<Blob>;
   describe(): unknown;
   /** Start from one of the built-in animated scenes. */
   openBuiltin(ref: string, lookId?: string): SceneResult;

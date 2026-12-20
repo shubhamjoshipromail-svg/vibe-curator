@@ -190,3 +190,12 @@ test('edit_generated_scene sends small edits to the page instead of the whole co
   const refused = await call(createMcp(fake({ edit_generated: { ok: false, errors: ['Edit 1: not found in the code.'] } }).bridge), 'edit_generated_scene', { edits: [{ find: 'x', replace: 'y' }] });
   assert.match(refused.result.content[0].text, /Edit 1: not found/);
 });
+
+test('export_scene can make a clip for sharing, with the sentence the scene was drawn from', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vibe-clip-'));
+  const f = fake({ export: { mime: 'video/mp4', base64: Buffer.from('mp4!').toString('base64') } });
+  const r = await call(createMcp(f.bridge, { cwd: dir }), 'export_scene', { format: 'clip', path: 'pond', caption: 'Fireflies over a pond' });
+  assert.match(r.result.content[0].text, /pond\.mp4/);
+  assert.deepEqual(f.sent[0], { type: 'export', format: 'clip', options: { caption: 'Fireflies over a pond' } });
+  assert.equal(readFileSync(join(dir, 'pond.mp4'), 'utf8'), 'mp4!');
+});

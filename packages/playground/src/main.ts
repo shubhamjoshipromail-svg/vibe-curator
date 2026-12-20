@@ -15,6 +15,7 @@ import { autoTags, library, newId, uniqueName, type Project } from './library';
 import { LOOKS, lookWorn } from './looks';
 import { buildAgentPrompt } from './prompt';
 import { EXTENSION_URL, extensionId, sendToNewTab } from './newtab';
+import { recordClip } from './clip';
 import { applyEdits, findColours, findNumbers, setColour, setNumber } from './knobs';
 import {
   UNSUPPORTED_MESSAGE, blobToDataUrl, containSize, createSourceSlot, dataUrlToBlob, kindOfFile, loadSource,
@@ -139,6 +140,8 @@ function studio() {
   // The code a generated scene had when it was opened, so any amount of editing can be undone in one press.
   let firstCode: { ref: string; glsl: string } | null = null;
   let codeOpen = false;
+  // The sentence the open scene was drawn from, when it is known. It is the caption of a shared clip.
+  let madeFrom = '';
   const agentStatus = el('p', { class: 'agent-status' });
   // Eight bars that move with the sound, so it is plain when effects have something to react to.
   const meter = el('div', { class: 'meter' }, Array.from({ length: 8 }, () => el('span')));
@@ -486,8 +489,19 @@ function studio() {
 
     type Section = [string, Node[], string?];
     const anyAi = ai.available().text || ai.available().image || ai.available().music;
+    // A clip made for posting: the sentence types on, the scene plays, the look flips. The file's ending is the browser's choice.
+    const clip: HTMLButtonElement = button('Make a clip to share', async () => {
+      clip.disabled = true;
+      clip.textContent = 'Recording, 12 seconds…';
+      try { const blob = await api.exportAs('clip'); downloadBlob(blob, `${base}-clip.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`); }
+      catch (err) { say(err instanceof Error ? err.message : String(err)); }
+      finally { clip.textContent = 'Make a clip to share'; clip.disabled = !hasSource; }
+    });
+    clip.disabled = !hasSource;
+    clip.title = 'A 12-second tall video: what you typed, the scene playing, and three other looks.';
     const useIt: Section = ['Use it', [
       newTab, newTabNote,
+      el('div', { class: 'actions' }, [clip]),
       el('p', { class: 'sub', textContent: 'Or take it with you:' }),
       el('div', { class: 'actions' }, [
         save('Web page that plays by itself', 'html', `${base}.html`),
@@ -582,6 +596,7 @@ function studio() {
   function fresh(nextName: string) {
     project = null;
     name = nextName;
+    madeFrom = '';
     setMusicState(null);
     drawRegionFor = null;
   }
@@ -745,10 +760,15 @@ function studio() {
       const loop = { ...options, seconds: options?.seconds ?? loopSeconds(scene) };
       if (format === 'gif') return renderGif(runtime.frames(), loop);
       if (format === 'video' || format === 'webm' || format === 'mp4') return recordVideo(runtime.frames(), loop);
+      if (format === 'clip') {
+        const frames = runtime.frames();
+        const caption = String((options as { caption?: unknown } | undefined)?.caption ?? '').trim() || madeFrom || name;
+        return recordClip({ scene, worn: lookWorn(scene), caption, seconds: options?.seconds, show: (s) => { runtime.setScene(s); }, frame: (t) => { frames.render(t); return frames.readGrid(); } });
+      }
       const bundle = await currentBundle();
       if (format === 'html') return new Blob([buildHtml(bundle, playerSource)], { type: 'text/html' });
       if (format === 'scene') return new Blob([JSON.stringify(bundle)], { type: 'application/json' });
-      throw new Error(`Unknown format "${format}". Use png, gif, video, html or scene.`);
+      throw new Error(`Unknown format "${format}". Use png, gif, video, clip, html or scene.`);
     },
 
     async setMusic(blob, fileName) {
@@ -806,7 +826,7 @@ function studio() {
 
     aiAvailable: () => ai.available(),
     generateImage: (prompt, style) => ai.generateImage(prompt, style),
-    generateScene: (prompt) => ai.generateScene(prompt).then((r) => ({ name: r.name, notes: r.notes, attempts: r.attempts, reviews: r.reviews })),
+    generateScene: (prompt) => ai.generateScene(prompt).then((r) => { madeFrom = prompt.trim(); return r; }).then((r) => ({ name: r.name, notes: r.notes, attempts: r.attempts, reviews: r.reviews })),
     generateMusic: (prompt) => ai.generateMusic(prompt),
     directScene: (hint) => ai.directScene(hint),
 
@@ -1068,7 +1088,7 @@ function studio() {
 
   const home = createHome(homeEl, (): HomeActions => ({
     openProject: (p, play) => void open(p.bundle, play, () => { project = { id: p.id, createdAt: p.createdAt, folder: p.folder }; name = p.name; buildPanel(); }),
-    openGallery: (item, play) => void galleryBundle(item).then((b) => open(b, play)),
+    openGallery: (item, play) => void galleryBundle(item).then((b) => open(b, play)).then(() => { madeFrom = item.prompt ?? ''; }),
     chooseFile: () => picker.click(),
     useSample: () => void useSample(),
     useBuiltin: (ref) => void guarded(() => api.openBuiltin(ref)),

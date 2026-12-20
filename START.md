@@ -117,6 +117,12 @@ on Linux `google-chrome --app=file:///.../firefly-pond.html --start-fullscreen`.
 The file needs nothing else and works offline. There is no native wallpaper
 app in this version; say so if they ask for one.
 
+**A clip to post.** `export_scene format=clip caption="<the sentence they gave you>" path=...`
+makes a 12-second video for social feeds: the sentence types on, the scene
+plays, the look flips through three dithers. It takes 12 seconds, and the
+preview tab must be the one in front while it records. Offer it when they
+like what they see.
+
 **A file to share.** `export_scene` with `format=gif`, `video` or `scene`
 (a few kilobytes that anyone with Vibe Curator can open and remix).
 

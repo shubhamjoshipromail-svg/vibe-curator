@@ -53,7 +53,7 @@ async function run(api: PageApi, cmd: Command, token: string): Promise<unknown> 
       return { mime: blob.type, base64: await blobToBase64(blob) };
     }
     case 'export': {
-      const blob = await api.exportAs(String(cmd.format), cmd.options as Record<string, number> | undefined);
+      const blob = await api.exportAs(String(cmd.format), cmd.options as { seconds?: number; fps?: number; scale?: number; caption?: string } | undefined);
       return { mime: blob.type, base64: await blobToBase64(blob) };
     }
     default: throw new Error(`Unknown command: ${cmd.type}`);

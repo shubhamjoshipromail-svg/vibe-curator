@@ -2,7 +2,9 @@
 
 **Describe a scene. Your own AI draws it, live, for your new tab. Free, open source, and it runs entirely on your machine.**
 
-![A photo of two fish turned into an animated 8-colour dithered loop](docs/media/hero.gif)
+![Hot air balloons drifting over hills at sunrise, drawn live by code from one sentence](docs/media/balloons.gif)
+
+*Drawn from one sentence: "A hot air balloon festival at sunrise over rolling hills". It is code running live, not a video.*
 
 Paste this into Claude Code, Codex, Cursor or any agent that can run commands:
 
@@ -62,6 +64,8 @@ Nothing needs an account or a server of ours, and nothing is uploaded.
      you through three clicks to load it.
    - **Desktop:** one self-contained page, opened full screen in its own
      window. It works offline.
+   - **A clip to post:** twelve seconds made for a feed. Your sentence types
+     on, the scene plays, and the look flips through three kinds of dither.
    - **A file:** a GIF, a video, or a scene file a few kilobytes long that
      anyone can open and remix.
 

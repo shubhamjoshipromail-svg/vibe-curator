@@ -11,3 +11,4 @@ release-artifacts/
 
 # Raw output of trial runs of the scene writer
 batch-results/
+launch-kit/

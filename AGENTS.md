@@ -131,6 +131,13 @@ Everything is compiled before it is applied. The contract tells writers to
 name their numbers; older scenes that did not still get colours, the code
 box and edits in words.
 
+**The clip for sharing** (`packages/playground/src/clip.ts`, format `clip`) is
+a tall video drawn on a 2D canvas around the scene's frames: the sentence the
+scene was drawn from, the scene, three other looks, and where it came from.
+It is recorded in real time by the browser, paced by the clock, so a tab in
+the background records slowly. The page remembers the sentence only while
+the scene is open (`madeFrom`); it is not a scene field.
+
 **Add an ambience.** Add the kind to `AMBIENCE_KINDS` in `audio-math.ts` and
 `scene.ts`, and its recipe to `audio.ts`. Ambience is synthesised; do not add
 audio files.

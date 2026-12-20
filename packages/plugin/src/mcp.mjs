@@ -10,7 +10,7 @@ const IMAGE = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif', '.bmp', '.svg'
 const VIDEO = ['.mp4', '.webm', '.mov', '.m4v'];
 const AUDIO = ['.mp3', '.wav', '.ogg', '.m4a', '.aac', '.flac', '.opus'];
 const EXT_OF = { 'image/png': '.png', 'image/gif': '.gif', 'video/webm': '.webm', 'video/mp4': '.mp4', 'text/html': '.html', 'application/json': '.vibe.json' };
-const FORMATS = ['png', 'gif', 'video', 'html', 'scene'];
+const FORMATS = ['png', 'gif', 'video', 'clip', 'html', 'scene'];
 
 /** How to lead a person through it in chat. Sent with the handshake and printed by `vibe-curator tools`. */
 export const FIRST_CONVERSATION = [
@@ -19,7 +19,7 @@ export const FIRST_CONVERSATION = [
   '2. Call get_guide and follow its rules for a generated scene. Write the scene with create_generated_scene.',
   '3. Take a screenshot and look at it, then another a few seconds later. Check movement direction, reflections, that the frame is full and that the subject stays in view. Fix what is wrong by sending the same name again. Do this at least twice before you show it.',
   '4. Tell them it is playing in the tab, in one or two sentences, and ask what to change. Apply a change to the picture with edit_generated_scene, which replaces only the lines involved (never rewrite the whole scene for a small change), and a change to the look, colours or sound with update_scene.',
-  '5. Ask where it should live, then do it: use_as_new_tab for the Chrome new tab; export_scene html and open it in an app window for the desktop; export_scene gif or video for a file to share. Guide any step only they can do (installing the extension) one instruction at a time.',
+  '5. Ask where it should live, then do it: use_as_new_tab for the Chrome new tab; export_scene html and open it in an app window for the desktop; export_scene clip for a short video made for posting (pass the sentence they gave you as `caption`), or gif for a loop. Guide any step only they can do (installing the extension) one instruction at a time.',
   'Never describe a result you have not looked at. Nothing is uploaded and no key is needed; do not ask for one.',
 ].join('\n');
 
@@ -75,9 +75,9 @@ export const TOOLS = [
     inputSchema: obj({ path: { type: 'string', description: 'Absolute path to the audio file. Omit to remove the music.' } }) },
   { name: 'screenshot', description: 'Return a PNG of the scene as it looks right now. Look at it after every change: it is how you know whether the result is what was asked for.', inputSchema: obj({}) },
   { name: 'export_scene',
-    description: 'Save the scene to a file. Formats: png (still), gif (loop), video (loop, WebM or MP4 depending on the browser; takes as long as the clip), html (one self-contained page that plays the scene), scene (.vibe.json, reopenable with create_scene and usable in the playground).',
+    description: 'Save the scene to a file. Formats: png (still), gif (loop), video (loop, WebM or MP4 depending on the browser; takes as long as the clip), html (one self-contained page that plays the scene), scene (.vibe.json, reopenable with create_scene and usable in the playground), clip (a 12-second tall video made for posting: `caption` types on, the scene plays, the look flips through three dithers; takes 12 seconds).',
     inputSchema: obj({ format: { type: 'string', enum: FORMATS }, path: { type: 'string', description: 'Where to save. The right ending is added. Defaults to the current folder.' },
-      seconds: { type: 'number', description: 'Loop length for gif and video. Defaults to the scene\'s own loop.' }, fps: { type: 'number' }, scale: { type: 'number', description: 'Whole-number enlargement of the pixel grid.' } }, ['format']) },
+      seconds: { type: 'number', description: 'Loop length for gif and video. Defaults to the scene\'s own loop.' }, caption: { type: 'string', description: 'For clip: the sentence the person described the scene with. It is typed on at the top.' }, fps: { type: 'number' }, scale: { type: 'number', description: 'Whole-number enlargement of the pixel grid.' } }, ['format']) },
   { name: 'save_project',
     description: 'Save the scene into the person\'s library in the preview tab (kept in that browser on this machine), so it appears under Your projects. Saving again updates it; `copy` saves a separate copy. To get a file on disk use export_scene instead.',
     inputSchema: obj({ name: { type: 'string' }, copy: { type: 'boolean' } }) },
@@ -155,13 +155,14 @@ export function createMcp(bridge, { cwd = process.cwd(), repo = REPO } = {}) {
       const shot = await bridge.send('screenshot');
       return { content: [{ type: 'image', data: shot.base64, mimeType: shot.mime }] };
     },
-    async export_scene({ format, path, seconds, fps, scale }) {
+    async export_scene({ format, path, seconds, fps, scale, caption }) {
       if (!FORMATS.includes(format)) return failure(`Unknown format "${format}". Use one of: ${FORMATS.join(', ')}.`);
       const options = Object.fromEntries(Object.entries({ seconds, fps, scale }).filter(([, v]) => typeof v === 'number'));
+      if (format === 'clip' && String(caption ?? '').trim()) options.caption = String(caption).trim();
       const out = await bridge.send('export', { format, options }, 180_000);
       const ext = EXT_OF[out.mime] ?? `.${format}`;
       let target = resolve(cwd, path ? String(path) : `vibe-${Date.now()}`);
-      if (!target.toLowerCase().endsWith(ext)) target = target.replace(/\.(png|gif|webm|mp4|html|json|video|scene)$/i, '') + ext;
+      if (!target.toLowerCase().endsWith(ext)) target = target.replace(/\.(png|gif|webm|mp4|html|json|video|scene|clip)$/i, '') + ext;
       mkdirSync(dirname(target), { recursive: true });
       const bytes = Buffer.from(out.base64, 'base64');
       writeFileSync(target, bytes);
