@@ -1,6 +1,6 @@
 import {
   AMBIENCE_KINDS, BUILTIN_EFFECTS, DEFAULT_AUDIO, DEFAULT_FEEL, DITHER_MODES, EFFECT_CONTRACT, SCENE_CONTRACT, FEEL_KEYS, FRAME_RATE, LIVING_KINDS,
-  PRESET_PALETTES, PROCEDURAL_SOURCES, TREATMENT_KINDS, buildHtml, createRuntime, defaultScene, loopSeconds, mergePatch,
+  PRESET_PALETTES, PROCEDURAL_SOURCES, TREATMENT_KINDS, buildHtml, createRuntime, defaultScene, loopSeconds, patchScene,
   recordVideo, renderGif, resolvePalette, runSelfTest, validateScene,
   type DitherMode, type LivingEffect, type Runtime, type Scene, type SceneBundle, type SceneEffect, type Treatment, rgbToHex,
 } from '@vibe-curator/engine';
@@ -737,7 +737,7 @@ function studio() {
       return ok ? current() : refused(lastErrors);
     },
 
-    patchScene(patch) { return api.setScene(mergePatch(scene, patch)); },
+    patchScene(patch) { return api.setScene(patchScene(scene, patch)); },
 
     addEffect(input) {
       const effect = input as SceneEffect;

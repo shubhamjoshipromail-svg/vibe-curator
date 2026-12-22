@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { buildHtml, encodeGif, indexFrame, mergePatch, type SceneBundle } from '../src/export';
-import { defaultScene } from '../src/scene';
+import { buildHtml, encodeGif, indexFrame, mergePatch, dissolve, patchScene, seamFrames, type SceneBundle } from '../src/export';
+import { defaultScene, validateScene } from '../src/scene';
 
 const bundle = (): SceneBundle => ({ version: 1, scene: defaultScene({ kind: 'image', ref: 'a</script>.png' }), source: { kind: 'image', dataUrl: 'data:image/png;base64,AAAA' } });
 
@@ -51,4 +51,33 @@ it('a patch can change how a scene moves or sounds by kind alone', () => {
   const out = mergePatch(s, { motion: { kind: 'flow' }, audio: { ambience: { kind: 'rain' } } }) as typeof s;
   expect(out.motion).toEqual({ ...s.motion, kind: 'flow' });
   expect(out.audio.ambience).toEqual({ kind: 'rain', gain: 0.4 });
+});
+
+it('a loop dissolves from the frame after its end into its start, so it does not jump', () => {
+  const px = (v: number) => ({ width: 64, height: 64, data: new Uint8ClampedArray(64 * 64 * 4).fill(v) });
+  const shareOfNew = (share: number) => dissolve(px(10), px(200), share).data.filter((v) => v === 200).length / (64 * 64 * 4);
+  expect(shareOfNew(0)).toBe(0);
+  expect(shareOfNew(1)).toBe(1);
+  expect(shareOfNew(0.5)).toBeGreaterThan(0.45);
+  expect(shareOfNew(0.5)).toBeLessThan(0.55);
+  expect(new Set(dissolve(px(10), px(200), 0.5).data)).toEqual(new Set([10, 200])); // never a colour outside the palette
+  expect(seamFrames(72, 12)).toBe(10);
+  expect(seamFrames(6, 12)).toBe(2);
+  expect(seamFrames(1, 12)).toBe(0);
+});
+
+it('a patch may set part of the sound or feel on a scene that has none yet', () => {
+  const s = defaultScene({ kind: 'image', ref: 'x' });
+  delete s.audio; delete s.feel;
+  const out = patchScene(s, { audio: { ambience: { kind: 'fire' } }, feel: { mood: 0.8 } });
+  expect(validateScene(out)).toMatchObject({ ok: true });
+  expect((out as typeof s).audio!.ambience).toEqual({ kind: 'fire', gain: 0.4 });
+  expect((patchScene(out as typeof s, { audio: null }) as typeof s).audio).toBeUndefined();
+});
+
+it('an effect sent back by name keeps the code it had', () => {
+  const s = defaultScene({ kind: 'image', ref: 'x' });
+  s.effects = [{ name: 'a', glsl: 'CODE', params: [], intensity: 1, enabled: false }];
+  const out = patchScene(s, { effects: [{ name: 'a', enabled: true }] }) as typeof s;
+  expect(out.effects).toEqual([{ name: 'a', glsl: 'CODE', params: [], intensity: 1, enabled: true }]);
 });

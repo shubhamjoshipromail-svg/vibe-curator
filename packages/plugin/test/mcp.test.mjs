@@ -213,3 +213,10 @@ test('an iPhone photo is converted on this machine first, or explained when it c
   assert.equal(no.result.isError, true);
   assert.match(no.result.content[0].text, /JPEG/);
 });
+
+test('a reply leaves out the code of effects that are switched off', async () => {
+  const f = fake();
+  f.bridge.send = async () => ({ ok: true, scene: { effects: [{ name: 'on', glsl: 'KEEP', enabled: true }, { name: 'off', glsl: 'DROP', enabled: false, params: [] }] } });
+  const t = (await call(createMcp(f.bridge), 'get_scene', {})).result.content[0].text;
+  assert.match(t, /KEEP/); assert.doesNotMatch(t, /DROP/); assert.match(t, /"off"/);
+});

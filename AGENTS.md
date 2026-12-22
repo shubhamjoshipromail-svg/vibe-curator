@@ -132,7 +132,7 @@ name their numbers; older scenes that did not still get colours, the code
 box and edits in words.
 
 **The clip for sharing** (`packages/playground/src/clip.ts`, format `clip`) is
-a tall video drawn on a 2D canvas around the scene's frames: the sentence the
+a video, tall or near square to fit the scene, drawn on a 2D canvas around the scene's frames: the sentence the
 scene was drawn from, the scene, three other looks, and where it came from.
 It is recorded in real time by the browser, paced by the clock, so a tab in
 the background records slowly. The page remembers the sentence only while

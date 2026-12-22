@@ -37,6 +37,8 @@ export const FIRST_CONVERSATION = [
 const NO_EXTENSION = (repo) => [
   'The Vibe Curator extension did not answer, so the new tab is unchanged. It has to be version 0.2.0 or newer, in Chrome, in the same profile as the preview tab. Guide the person through it, one step at a time:',
   '',
+  'First look yourself: fetch the store page below and read its version. While it is older than 0.2.0, skip A and go straight to B.',
+  '',
   'A. From the Chrome Web Store (one click). Have them open',
   '   https://chromewebstore.google.com/detail/vibe-curator/niamjnjkmfnlpcejieffodipboacfdnm',
   '   and press "Add to Chrome". Then call use_as_new_tab again. If it still does not answer, the version on the Vibe Curator card at chrome://extensions is probably older than 0.2.0: use B.',
@@ -90,7 +92,7 @@ export const TOOLS = [
     inputSchema: obj({ path: { type: 'string', description: 'Absolute path to the audio file. Omit to remove the music.' } }) },
   { name: 'screenshot', description: 'Return a PNG of the scene as it looks right now. Look at it after every change: it is how you know whether the result is what was asked for.', inputSchema: obj({}) },
   { name: 'export_scene',
-    description: 'Save the scene to a file. Formats: png (still), gif (loop), video (loop, WebM or MP4 depending on the browser; takes as long as the clip), html (one self-contained page that plays the scene), scene (.vibe.json, reopenable with create_scene and usable in the playground), clip (a 12-second tall video made for posting: `caption` types on, the scene plays, the look flips through three dithers; takes 12 seconds).',
+    description: 'Save the scene to a file. Formats: png (still), gif (loop), video (loop, WebM or MP4 depending on the browser; takes as long as the clip), html (one self-contained page that plays the scene), scene (.vibe.json, reopenable with create_scene and usable in the playground), clip (a 12-second MP4 or WebM made for posting, tall or near square to fit the scene: `caption` types on, the scene plays, the look flips through three dithers; takes 12 seconds).',
     inputSchema: obj({ format: { type: 'string', enum: FORMATS }, path: { type: 'string', description: 'Where to save. The right ending is added. Defaults to the current folder.' },
       seconds: { type: 'number', description: 'Loop length for gif and video. Defaults to the scene\'s own loop.' }, caption: { type: 'string', description: 'For clip: the sentence the person described the scene with. It is typed on at the top.' }, fps: { type: 'number' }, scale: { type: 'number', description: 'Whole-number enlargement of the pixel grid.' } }, ['format']) },
   { name: 'save_project',
@@ -115,7 +117,10 @@ export const TOOLS = [
 
 const text = (t) => ({ content: [{ type: 'text', text: t }] });
 const failure = (t) => ({ content: [{ type: 'text', text: t }], isError: true });
-const sceneReply = (r, note) => (r.ok ? text(`${note}\n${JSON.stringify(r.scene, null, 2)}`) : failure(`Nothing was changed. Fix these and try again:\n${r.errors.join('\n')}`));
+/** The scene without the code of effects that are off: ten of them would bury everything else. */
+const readable = (scene) => (Array.isArray(scene?.effects)
+  ? { ...scene, effects: scene.effects.map((e) => { if (e.enabled) return e; const { glsl, ...rest } = e; return rest; }) } : scene);
+const sceneReply = (r, note) => (r.ok ? text(`${note}\n${JSON.stringify(readable(r.scene), null, 2)}`) : failure(`Nothing was changed. Fix these and try again:\n${r.errors.join('\n')}`));
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 

@@ -57,7 +57,8 @@ Do not describe a result you have not looked at.
   slow above about 480 across, so prefer an ordered mode for clips.
 - **Colour.** `{"kind":"auto","count":N}` picks N colours from the picture
   itself and usually looks best for colour work. Presets give a fixed mood.
-  A custom palette is 2 to 16 hex colours.
+  A custom palette is 2 to 16 hex colours: use one when an accent (a red
+  roof, a green cloak) comes out dull.
 - **Movement.** A new photo starts with a gentle `drift`. `motion.kind` `flow`
   bends it like water, `none` stops it;
   `dither.animate` makes the grain itself shimmer. Keep `motion.amount` small
@@ -67,7 +68,8 @@ Do not describe a result you have not looked at.
 
 All of these are scene fields, changed with `update_scene`. Ranges are in
 `get_guide` under `sceneFields`. Lists (`treatments`, `living`, `effects`)
-replace whole, so send every entry you want to keep.
+replace whole, so send every entry you want to keep. Replies leave out the code
+of effects that are off; name one without its code and it keeps it.
 
 - **Feel.** `feel` is six 0-to-1 controls named for a feeling: `mood` (cool to
   warm), `motion` (still to alive), `depth`, `glow`, `atmosphere` (clear to
@@ -81,7 +83,8 @@ replace whole, so send every entry you want to keep.
 - **Living effects** animate part of a still: `rain`, `fire` (sways the
   picture's own flame; put the region on a real flame or candle), and
   `light-flicker`. Each has a `region` in 0-to-1 fractions from the top left.
-  Take a screenshot first and place the region on what you see.
+  Take a screenshot first and place the region on what you see, with
+  `motion.kind` `none` if it must sit exactly.
 - **Sound.** `audio.ambience.kind` is a synthesised bed: `rain`, `wind`,
   `fire`, `room`, `water`. `set_music` attaches an audio file the person
   already has. Sound never starts by itself: the person presses Start sound.

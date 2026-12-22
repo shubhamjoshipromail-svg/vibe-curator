@@ -7,7 +7,7 @@
  */
 import type { RGB } from './color';
 import type { Raster } from './palette';
-import { loopSeconds, type Scene } from './scene';
+import { DEFAULT_AUDIO, DEFAULT_FEEL, loopSeconds, type Scene } from './scene';
 
 /** A scene together with its picture, so it can be opened anywhere. This is the `.vibe.json` file. */
 export interface SceneBundle {
@@ -43,6 +43,27 @@ export function mergePatch(target: unknown, patch: unknown, field = ''): unknown
     else base[key] = mergePatch(base[key], value, key);
   }
   return base;
+}
+
+/**
+ * Apply an agent's partial scene. Two kindnesses on top of the merge: sound and
+ * feel start from their defaults when the scene has none, and an effect named
+ * without its code keeps the code it has, since replies leave out the code of
+ * effects that are off.
+ */
+export function patchScene(scene: Scene, patch: unknown): unknown {
+  if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) return mergePatch(scene, patch);
+  const p = { ...(patch as Record<string, unknown>) };
+  const from: Scene = { ...scene };
+  if (p.audio && !from.audio) from.audio = structuredClone(DEFAULT_AUDIO);
+  if (p.feel && !from.feel) from.feel = { ...DEFAULT_FEEL };
+  if (Array.isArray(p.effects)) {
+    p.effects = p.effects.map((e) => {
+      const had = e && typeof e === 'object' && e.glsl === undefined ? scene.effects.find((x) => x.name === e.name) : undefined;
+      return had ? { ...had, ...e } : e;
+    });
+  }
+  return mergePatch(from, p);
 }
 
 // --- GIF --------------------------------------------------------------------
@@ -155,6 +176,31 @@ function loopPlan(renderer: Frames, opts: LoopOptions, defaultFps: number) {
   return { fps, seconds, scale, frames: Math.max(1, Math.round(seconds * fps)) };
 }
 
+/** How many frames at the start of a loop are spent dissolving out of its end. */
+export function seamFrames(frames: number, fps: number): number {
+  return Math.min(Math.round(fps * 0.8), Math.floor(frames / 3));
+}
+
+/**
+ * Two dithered frames mixed pixel by pixel, `share` of them from the second.
+ * Whole pixels are swapped rather than blended, so no colour outside the
+ * palette appears and the mix looks like more dither.
+ */
+export function dissolve(from: Raster, to: Raster, share: number): Raster {
+  const a = new Uint32Array(from.data.buffer, from.data.byteOffset, from.width * from.height);
+  const b = new Uint32Array(to.data.buffer, to.data.byteOffset, to.width * to.height);
+  const data = new Uint8ClampedArray(from.data.length);
+  const out = new Uint32Array(data.buffer);
+  for (let i = 0; i < out.length; i++) {
+    const x = i % from.width, y = Math.floor(i / from.width);
+    const noise = (52.9829189 * ((0.06711056 * x + 0.00583715 * y) % 1)) % 1; // evenly spread, no visible pattern
+    out[i] = noise < share ? b[i] : a[i];
+  }
+  return { width: from.width, height: from.height, data };
+}
+
+const keep = (r: Raster): Raster => ({ width: r.width, height: r.height, data: new Uint8ClampedArray(r.data) });
+
 /** Render the scene's loop to a GIF. */
 export function renderGif(renderer: Frames, opts: LoopOptions = {}): Blob {
   renderer.render(0);
@@ -162,11 +208,17 @@ export function renderGif(renderer: Frames, opts: LoopOptions = {}): Blob {
   const palette = renderer.palette();
   const indexed: Uint8Array[] = [];
   let size = { width: 1, height: 1 };
-  for (let i = 0; i < frames; i++) {
+  // Rain, waves and effects never repeat, so the frames after the end dissolve into the first ones.
+  const seam = seamFrames(frames, fps);
+  const start: Raster[] = [];
+  for (let i = 0; i < frames + seam; i++) {
     renderer.render(i / fps);
-    const grid = renderer.readGrid();
+    let grid = renderer.readGrid();
+    if (i < seam) start.push(keep(grid));
+    if (i >= frames) grid = dissolve(grid, start[i - frames], (i - frames + 1) / (seam + 1));
     size = { width: grid.width * scale, height: grid.height * scale };
-    indexed.push(indexFrame(grid, palette, scale));
+    if (i < frames) indexed.push(indexFrame(grid, palette, scale));
+    else indexed[i - frames] = indexFrame(grid, palette, scale);
   }
   const bytes = encodeGif(indexed, size.width, size.height, palette, Math.max(2, Math.round(100 / fps)));
   return new Blob([bytes.buffer as ArrayBuffer], { type: 'image/gif' });
@@ -195,10 +247,15 @@ export async function recordVideo(renderer: Frames, opts: LoopOptions = {}): Pro
   const chunks: Blob[] = [];
   recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
   const stopped = new Promise<void>((resolve) => { recorder.onstop = () => resolve(); });
+  // The frames after the end are drawn first and dissolve into the opening ones, so the loop does not jump.
+  const seam = seamFrames(frames, fps);
+  const end: Raster[] = [];
+  for (let i = 0; i < seam; i++) { renderer.render((frames + i) / fps); end.push(keep(renderer.readGrid())); }
   recorder.start();
   for (let i = 0; i < frames; i++) {
     renderer.render(i / fps);
-    const grid = renderer.readGrid();
+    let grid = renderer.readGrid();
+    if (i < seam) grid = dissolve(end[i], grid, (i + 1) / (seam + 1));
     small.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(grid.data), grid.width, grid.height), 0, 0);
     ctx.drawImage(small, 0, 0, big.width, big.height);
     track.requestFrame?.();

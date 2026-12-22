@@ -20,7 +20,49 @@ function distance2(a: RGB, b: RGB): number {
   return (la[0] - lb[0]) ** 2 + (la[1] - lb[1]) ** 2 + (la[2] - lb[2]) ** 2;
 }
 
-/** Median cut over a bounded sample of the pixels. */
+/** Weighted towards hue: a red band on a grey sky matters more than another grey. */
+function apart(a: RGB, b: RGB): number {
+  const la = (a[0] + a[1] + a[2]) / 3, lb = (b[0] + b[1] + b[2]) / 3;
+  let hue = 0;
+  for (let c = 0; c < 3; c++) hue += ((a[c] - la) - (b[c] - lb)) ** 2;
+  return hue;
+}
+
+/**
+ * Give small bright areas a colour of their own. Median cut shares colours out
+ * by area, so a lighthouse's red bands average into the sky. Up to a quarter of
+ * the palette goes to such accents, each taking the place of one of the two
+ * colours that are most alike.
+ */
+function keepAccents(palette: RGB[], pixels: RGB[]): RGB[] {
+  const out = palette.slice();
+  const FAR = 28 ** 2, NEAR = 20 ** 2, ENOUGH = Math.max(2, pixels.length * 0.003);
+  const taken: RGB[] = [];
+  for (let n = Math.floor(palette.length / 4); n > 0; n--) {
+    const lost = pixels.map((p) => ({ p, d: Math.min(...out.map((c) => apart(p, c))) })).filter((x) => x.d > FAR).sort((a, b) => b.d - a.d);
+    // The furthest pixel that enough others resemble; a few strays are not an accent.
+    let group: RGB[] = [];
+    for (let i = 0; i < Math.min(lost.length, 400); i += Math.max(1, Math.floor(Math.min(lost.length, 400) / 24))) {
+      group = lost.filter((x) => apart(x.p, lost[i].p) < NEAR && distance2(x.p, lost[i].p) < 60 ** 2).map((x) => x.p);
+      if (group.length >= ENOUGH) break;
+      group = [];
+    }
+    if (!group.length) break;
+    let drop = -1, best = Infinity;
+    for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {
+      if (taken.includes(out[i]) || taken.includes(out[j])) continue;
+      const d = distance2(out[i], out[j]);
+      if (d < best) { best = d; drop = j; }
+    }
+    if (drop < 0) break;
+    const accent = [0, 1, 2].map((c) => Math.round(group.reduce((s, p) => s + p[c], 0) / group.length)) as RGB;
+    out.splice(drop, 1, accent);
+    taken.push(accent);
+  }
+  return out;
+}
+
+/** Median cut over a bounded sample of the pixels, then room for accents. */
 export function extractPalette(src: Raster, count: number): RGB[] {
   const total = src.width * src.height;
   const stride = Math.max(1, Math.ceil(total / MAX_SAMPLES));
@@ -73,7 +115,7 @@ export function extractPalette(src: Raster, count: number): RGB[] {
   const BLACK: RGB = [0, 0, 0], WHITE: RGB = [255, 255, 255];
   if (out.length === 0) return [BLACK, WHITE];
   if (out.length === 1) out.push(distance2(out[0], BLACK) >= distance2(out[0], WHITE) ? BLACK : WHITE);
-  return out;
+  return out.length >= 6 ? keepAccents(out, pixels) : out;
 }
 
 export function resolvePalette(p: ScenePalette, source?: Raster): RGB[] {

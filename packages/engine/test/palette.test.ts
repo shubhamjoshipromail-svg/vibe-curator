@@ -30,3 +30,18 @@ it('offers exactly the preset names that validation accepts', () => {
 it('falls back to mono for an auto palette with no source', () => {
   expect(resolvePalette({ kind: 'auto', count: 8 })).toEqual([[0, 0, 0], [255, 255, 255]]);
 });
+it('keeps a small accent that sharing colours out by area would lose', () => {
+  // A storm sky from black to white, with 2% dark red: a lighthouse's bands.
+  const img = solid(500, 40, (x) => (x < 10 ? [140, 40, 36, 255] : [(x - 10) * 0.5, (x - 10) * 0.51, (x - 10) * 0.52, 255]));
+  const near = (c: number[]) => Math.hypot(c[0] - 140, c[1] - 40, c[2] - 36);
+  const palette = extractPalette(img, 8);
+  expect(palette.length).toBe(8);
+  expect(Math.min(...palette.map(near))).toBeLessThan(12);
+});
+it('leaves a picture with no accents as it was, and gives none to a few strays', () => {
+  const grey = (x: number) => [x % 250, x % 250, x % 250, 255];
+  const plain = extractPalette(solid(1000, 4, grey), 8);
+  expect(plain.every((c) => c[0] === c[1] && c[1] === c[2])).toBe(true);
+  const stray = extractPalette(solid(1000, 4, (x) => (x === 7 ? [60, 0, 60, 255] : grey(x))), 8);
+  expect(stray.every((c) => Math.abs(c[0] - c[1]) < 12)).toBe(true);
+});

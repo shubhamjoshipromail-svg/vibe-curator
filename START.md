@@ -87,6 +87,10 @@ picture. They can also adjust it themselves in the tab: every number you
 named at the top of the code is a slider there, every colour a swatch, and
 the code itself can be edited live. So name your numbers, as the guide says.
 
+If a colour that matters looks dull, give the scene its own palette of 8 to
+16 colours, darks to lights plus each accent: `{"palette":{"kind":"custom","colors":["#070b14","#c0302a"]}}`
+with the full list. When you recolour a light, check the palette has that colour.
+
 Change the look, colours or sound with
 `update_scene` (the guide lists eleven looks and five ambiences), for
 example `call update_scene --json '{"patch":{"tone":{"brightness":0.2}}}'`. Look at a
@@ -159,7 +163,8 @@ Take a screenshot, see what is in it, and bring those things to life:
    fixed colours; `tone.brightness` changes that.
 2. Put living effects where they belong: `rain` over a sky or a window, `fire`
    on a real flame, `light-flicker` on a lamp. Each takes a `region` you read
-   off the screenshot.
+   off the screenshot. When a thing must sit exactly on something in the photo,
+   set `{"motion":{"kind":"none"}}` first, because the drift moves the photo.
 
    ```bash
    node ~/vibe-curator/packages/plugin/bin/vibe-curator.mjs call update_scene \
