@@ -2,16 +2,17 @@ import { authStatus, deleteMyAccount, exportMyData } from '../auth/client';
 import { navigate, type Route } from './router';
 
 const LAST_UPDATED = 'August 23, 2026';
+const PRIVACY_UPDATED = 'December 21, 2026';
 const NATIVE_RELEASES_URL = 'https://github.com/shubhamjoshipromail-svg/vibe-curator/releases';
 const NATIVE_DOWNLOAD_URL = '/downloads/mac/latest';
 
-function shell(title: string, body: string): string {
+function shell(title: string, body: string, updated = LAST_UPDATED): string {
   return `<main class="legal-page">
     <nav class="legal-nav" aria-label="Legal and beta pages">
       <button class="ghost" data-route="explore">← Vibe Curator</button>
       <a href="/desktop">Desktop app</a><a href="/beta">Beta</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/data">Your data</a>
     </nav>
-    <article><p class="account-kicker">FREE PRIVATE BETA · UPDATED ${LAST_UPDATED.toUpperCase()}</p><h1>${title}</h1>${body}</article>
+    <article><p class="account-kicker">FREE PRIVATE BETA · UPDATED ${updated.toUpperCase()}</p><h1>${title}</h1>${body}</article>
   </main>`;
 }
 
@@ -23,12 +24,17 @@ const privacy = shell('Privacy Notice', `
   <p>When you deliberately choose an AI generation or analysis action, the prompt and relevant source media may be sent to the named provider shown in the feature. Production AI generation is disabled by default during the beta. Do not upload confidential, identifying, or third-party personal information.</p>
   <h2>Why and how long</h2>
   <p>We process necessary data to provide the service, secure it, prevent abuse, and meet legal obligations. Account content remains until you delete it or your account. Operational and hosting logs are retained only as needed for security and reliability under provider settings. After deletion, a minimal de-identified generation cost record may remain temporarily to enforce provider budgets, prevent abuse, and meet legal obligations; prompts, source media, account identifiers, provider request IDs, and idempotency links are removed from that record.</p>
+  <h2 id="chrome-extension">Chrome extension</h2>
+  <p>The Vibe Curator extension needs no account and has no analytics or advertising. Your chosen scene, including any picture or clip in it, and your settings are stored on your device by Chrome. The extension does not upload them to us, and it does not read or collect your browsing history.</p>
+  <p>A background on Google Search is optional and off by default. If you turn it on, Chrome asks you to allow access to www.google.com. The extension then changes the appearance of Google Search results pages only. It does not collect your searches or results, and it does not place your own pictures on those pages. You can turn it off in the extension at any time.</p>
+  <p>Some scenes you send to the extension from this website load their picture or sound from this website. As with any web request, our hosting provider then receives your IP address and browser details, which may appear in hosting logs. Scenes made with the open-source studio on your computer, and scene files you open, are sent only to the extension in your own browser and are not uploaded to us.</p>
+  <p>“Back to built-in scenes” deletes a scene file you added. Removing the extension from Chrome deletes everything it stored. Our use of information from Chrome APIs follows the <a href="https://developer.chrome.com/docs/webstore/program-policies/limited-use/" rel="noreferrer">Chrome Web Store User Data Policy</a>, including its Limited Use requirements.</p>
   <h2>Processors and transfers</h2>
   <p>Current or optional processors may include Railway and PostgreSQL hosting, Google OAuth, selected AI providers, and Stripe only after payments are enabled. These providers may process data in other countries under their own contractual safeguards.</p>
   <h2>Your choices and rights</h2>
   <p>You can use a guest account, avoid optional AI features, export your data, and delete your account from <a href="/data">Your data</a>. Depending on where you live, you may also have rights to access, correct, erase, restrict, object, or port personal data and complain to a regulator.</p>
   <h2>Children</h2><p>The beta is a general-audience product and is not intended for anyone under 18. We do not knowingly collect personal information from children under 13. If we learn that we have, we will delete it.</p>
-  <h2>Contact</h2><p>Until a dedicated private support address is configured, use the in-product export/deletion controls. A private privacy-contact email must be added before opening the beta beyond invited testers.</p>`);
+  <h2>Contact</h2><p>Until a dedicated private support address is configured, use the in-product export/deletion controls. A private privacy-contact email must be added before opening the beta beyond invited testers.</p>`, PRIVACY_UPDATED);
 
 const terms = shell('Beta Terms', `
   <p>By entering the beta you agree to these terms and acknowledge the Privacy Notice. The beta is provided for evaluation, may change or stop, and can contain defects. Keep backups of important source media.</p>

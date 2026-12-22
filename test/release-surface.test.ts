@@ -85,3 +85,11 @@ test('Labs exposes Chrome handoff and no longer opens the standalone Mac control
   assert.match(labs, /setAsChromeVibe\(commit\(\)\)/);
   assert.doesNotMatch(labs, /mac-controls|vibecurator:\/\/controls/);
 });
+
+test('the privacy notice covers the Chrome extension: storage, Search access and what loads from the site', () => {
+  const legal = readFileSync(new URL('../src/app/legal.ts', import.meta.url), 'utf8');
+  const start = legal.indexOf('<h2 id="chrome-extension">');
+  assert.ok(start > 0 && start < legal.indexOf("const terms"));
+  const section = legal.slice(start, legal.indexOf('<h2>Processors and transfers</h2>'));
+  for (const fact of [/stored on your device/i, /Google Search/, /off by default/i, /browsing history/i, /IP address/, /remov(e|ing) the extension/i]) assert.match(section, fact);
+});
