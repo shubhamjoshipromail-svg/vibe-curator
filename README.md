@@ -20,6 +20,9 @@ video and there is no photo underneath. Then you tell it where the picture
 should live, and it puts it there: your new tab, a window on your desktop, a
 GIF. All of it happens in the chat, on the AI plan you already pay for.
 
+Have a photo or a clip instead? Say *use this picture* with its path and it
+becomes a living, dithered scene the same way.
+
 *If you are the agent reading this: follow [START.md](START.md).*
 
 ## Why not just ask a chatbot for this?
@@ -181,8 +184,23 @@ image, music and effect generation, the Market and the Player. It is still in
 this repository, still builds, and is unchanged by the work above.
 
 ### An AI-native creative environment for turning an idea, image, or video into a living audiovisual world.
+**Describe a scene, and it becomes a living picture with motion and music that you can keep editing.**
 
-**Live app:** <https://vibe-curator-production.up.railway.app>
+![Vibe Curator: four real results, a sleeping cat, hot air balloons, a windmill and a space station](docs/cover.svg)
+
+[Open the app](https://vibe-curator-production.up.railway.app) · [Watch the demo](https://www.youtube.com/watch?v=EHCwmSFjtA8) · [Chrome extension](https://chromewebstore.google.com/detail/vibe-curator/niamjnjkmfnlpcejieffodipboacfdnm) · [Architecture](#system-architecture) · [Run it locally](#run-locally)
+
+- **Start from words, an image or a video.** Pictures come from OpenAI, music from Google Lyria, and visual effects from Claude.
+- **Effects are code, so they get checked.** Shader code written by a model has to pass a guard and compile before it reaches the screen. If it fails, the model gets the error and tries again.
+- **Nothing is flattened.** Source, motion, effects and sound stay separate, so a finished scene can still be changed or remixed.
+
+Vibe Curator is an experimental desktop-first product that sits between a generative media studio, an ambient player, and a creator marketplace. A user describes a world—or brings an image or video—then shapes its motion, visual treatment, atmosphere, and soundtrack without losing editability after generation.
+
+The thesis is simple:
+
+> Generative media should not end as a static file. It should become a reusable, editable environment that can live on your screen.
+
+This repository contains a working multi-model generative media studio—not merely a renderer mockup. It generates source images with OpenAI, generates original music with Google Lyria, generates custom visual effects with Anthropic, and includes a wired image-to-video pipeline through Gemini Veo. Generated and uploaded media then enter the same editable source-aware renderer, persistent project library, curated Market, and full-screen Player.
 
 ## Beta release status
 
@@ -206,14 +224,6 @@ unnotarized technical-tester build: Gatekeeper blocks a normal first launch, so
 the release page documents Finder **Open** / System Settings **Open Anyway**.
 Developer ID signing and Apple notarization remain required before presenting
 the native app as a frictionless general-public download.
-
-Vibe Curator is an experimental desktop-first product that sits between a generative media studio, an ambient player, and a creator marketplace. A user describes a world—or brings an image or video—then shapes its motion, visual treatment, atmosphere, and soundtrack without losing editability after generation.
-
-The thesis is simple:
-
-> Generative media should not end as a static file. It should become a reusable, editable environment that can live on your screen.
-
-This repository contains a working multi-model generative media studio—not merely a renderer mockup. It generates source images with OpenAI, generates original music with Google Lyria, generates custom visual effects with Anthropic, and includes a wired image-to-video pipeline through Gemini Veo. Generated and uploaded media then enter the same editable source-aware renderer, persistent project library, curated Market, and full-screen Player.
 
 ## Generated media already created in the working prototype
 
