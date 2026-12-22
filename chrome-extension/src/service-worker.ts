@@ -3,6 +3,8 @@ import {
   validateExternalRequest, validateInternalRequest, validateState,
   type ExtensionState, type InternalRequest, type ProtocolResponse,
 } from './core';
+import { saveSceneFile } from './local-scene';
+import { isSceneHandoff, isStudioSender, readSceneHandoff } from './scene-handoff';
 
 const OFFSCREEN_PATH = 'offscreen.html';
 const SEARCH_SCRIPT_ID = 'vibe-curator-google-search';
@@ -153,6 +155,17 @@ chrome.runtime.onMessage.addListener((raw: unknown, sender, sendResponse) => {
 
 chrome.runtime.onMessageExternal.addListener((raw: unknown, sender, sendResponse) => {
   const candidateId = raw && typeof raw === 'object' ? (raw as { requestId?: unknown }).requestId : undefined;
+  // A scene file from the open studio. Its own door: it never touches the preset or the sound.
+  if (isSceneHandoff(raw)) {
+    return respond(sendResponse, async () => {
+      try {
+        if (!isStudioSender(sender.origin)) throw new Error('Only the Vibe Curator studio may set the New Tab scene.');
+        const { requestId: id, bundle } = readSceneHandoff(raw);
+        await saveSceneFile(bundle);
+        return { v: 1, requestId: id, ok: true, state: await readState() };
+      } catch (error) { return errorResponse(candidateId, 'rejected_scene_file', error); }
+    });
+  }
   return respond(sendResponse, async () => {
     try {
       if (!isTrustedExternalSender(sender.origin, sender.url)) throw new Error('Only the Vibe Curator production site may set a Chrome Vibe.');

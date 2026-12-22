@@ -1,0 +1,215 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { createMcp, kindOfPath } from '../src/mcp.mjs';
+
+function fake(reply = {}) {
+  const sent = [];
+  return { sent, bridge: { url: 'http://127.0.0.1:1/#agent=t', offerFile: (p) => `/agent/file/id-of-${p.split('/').pop()}`,
+    send: async (type, payload) => { sent.push({ type, ...payload }); const r = reply[type]; if (r instanceof Error) throw r; return r ?? { ok: true, scene: { version: 1 } }; } } };
+}
+const call = (mcp, name, args = {}) => mcp.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+
+test('answers the MCP handshake and lists its tools', async () => {
+  const mcp = createMcp(fake().bridge);
+  const init = await mcp.handle({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-03-26' } });
+  assert.equal(init.result.protocolVersion, '2025-03-26');
+  assert.equal(init.result.serverInfo.name, 'vibe-curator');
+  assert.equal(await mcp.handle({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
+  const list = await mcp.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+  assert.deepEqual(list.result.tools.map((t) => t.name), ['create_scene', 'create_generated_scene', 'edit_generated_scene', 'get_scene', 'update_scene', 'add_effect', 'set_music', 'screenshot', 'export_scene', 'save_project', 'list_projects', 'open_project', 'generate_image', 'generate_music', 'direct_scene', 'use_as_new_tab', 'get_guide']);
+  for (const t of list.result.tools) assert.equal(t.inputSchema.type, 'object');
+  const unknown = await mcp.handle({ jsonrpc: '2.0', id: 3, method: 'nope' });
+  assert.equal(unknown.error.code, -32601);
+});
+
+test('knows pictures, clips and scene files by their endings', () => {
+  assert.equal(kindOfPath('/a/B.JPG'), 'image');
+  assert.equal(kindOfPath('clip.mov'), 'video');
+  assert.equal(kindOfPath('koi.vibe.json'), 'scene');
+  assert.equal(kindOfPath('notes.pdf'), null);
+});
+
+test('create_scene offers the file to the page and reports the scene', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vibe-m-'));
+  const file = join(dir, 'koi.png');
+  writeFileSync(file, 'x');
+  const f = fake();
+  const res = await call(createMcp(f.bridge), 'create_scene', { path: file, look: 'dusk' });
+  assert.equal(res.result.isError, undefined);
+  assert.deepEqual(f.sent[0], { type: 'load', fileUrl: '/agent/file/id-of-koi.png', kind: 'image', name: 'koi.png', look: 'dusk', ref: file });
+  assert.match(res.result.content[0].text, /"version": 1/);
+});
+
+test('create_scene explains a missing or unsupported file instead of failing silently', async () => {
+  const mcp = createMcp(fake().bridge);
+  const missing = await call(mcp, 'create_scene', { path: '/nope/none.png' });
+  assert.equal(missing.result.isError, true);
+  assert.match(missing.result.content[0].text, /No file at/);
+  const bad = await call(mcp, 'create_scene', { path: '/nope/none.pdf' });
+  assert.match(bad.result.content[0].text, /image, a video or a \.vibe\.json/);
+});
+
+test('a refused scene change comes back as an error that lists every problem', async () => {
+  const f = fake({ patch: { ok: false, errors: ['dither.grid must be a whole number from 16 to 1024 (got 9)', 'tone.contrast must be a number from -1 to 1 (got 4)'] } });
+  const res = await call(createMcp(f.bridge), 'update_scene', { patch: { dither: { grid: 9 } } });
+  assert.equal(res.result.isError, true);
+  assert.match(res.result.content[0].text, /dither\.grid.*\n.*tone\.contrast/);
+});
+
+test('screenshot returns a picture the agent can look at', async () => {
+  const f = fake({ screenshot: { mime: 'image/png', base64: 'QUJD' } });
+  const res = await call(createMcp(f.bridge), 'screenshot');
+  assert.deepEqual(res.result.content[0], { type: 'image', data: 'QUJD', mimeType: 'image/png' });
+});
+
+test('export_scene writes the file and names it by what the browser produced', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vibe-e-'));
+  const f = fake({ export: { mime: 'video/webm', base64: Buffer.from('VID').toString('base64') } });
+  const res = await call(createMcp(f.bridge), 'export_scene', { format: 'video', path: join(dir, 'out'), seconds: 2 });
+  assert.equal(readFileSync(join(dir, 'out.webm'), 'utf8'), 'VID');
+  assert.match(res.result.content[0].text, /out\.webm/);
+  assert.deepEqual(f.sent[0], { type: 'export', format: 'video', options: { seconds: 2 } });
+  const bad = await call(createMcp(f.bridge), 'export_scene', { format: 'bmp' });
+  assert.equal(bad.result.isError, true);
+});
+
+test('a page failure reaches the agent as a readable error', async () => {
+  const f = fake({ get_scene: new Error('The preview tab did not connect.') });
+  const res = await call(createMcp(f.bridge), 'get_scene');
+  assert.equal(res.result.isError, true);
+  assert.match(res.result.content[0].text, /did not connect/);
+});
+
+test('create_scene can start from a built-in animated scene with no file', async () => {
+  const f = fake();
+  const res = await call(createMcp(f.bridge), 'create_scene', { builtin: 'living-koi', look: 'dusk' });
+  assert.equal(res.result.isError, undefined);
+  assert.deepEqual(f.sent[0], { type: 'open_builtin', ref: 'living-koi', look: 'dusk' });
+  const neither = await call(createMcp(fake().bridge), 'create_scene', {});
+  assert.equal(neither.result.isError, true);
+  assert.match(neither.result.content[0].text, /path.*or.*builtin/);
+});
+
+test('set_music hands an audio file to the page, refuses other files, and can remove the music', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vibe-a-'));
+  const song = join(dir, 'rain.mp3');
+  writeFileSync(song, 'x');
+  const f = fake({ set_music: { music: 'rain.mp3' } });
+  const mcp = createMcp(f.bridge);
+  const res = await call(mcp, 'set_music', { path: song });
+  assert.deepEqual(f.sent[0], { type: 'set_music', fileUrl: '/agent/file/id-of-rain.mp3', name: 'rain.mp3' });
+  assert.match(res.result.content[0].text, /rain\.mp3/);
+  const bad = await call(mcp, 'set_music', { path: join(dir, 'notes.txt') });
+  assert.equal(bad.result.isError, true);
+  await call(mcp, 'set_music', {});
+  assert.deepEqual(f.sent[1], { type: 'set_music' });
+});
+
+test('projects can be saved, listed and reopened in the person\'s own library', async () => {
+  const f = fake({ save_project: { id: 'p1', name: 'Koi' }, list_projects: [{ id: 'p1', name: 'Koi', tags: ['koi'] }] });
+  const mcp = createMcp(f.bridge);
+  assert.match((await call(mcp, 'save_project', { name: 'Koi' })).result.content[0].text, /Koi.*p1/);
+  assert.match((await call(mcp, 'list_projects')).result.content[0].text, /"id": "p1"/);
+  await call(mcp, 'open_project', { id: 'p1' });
+  assert.deepEqual(f.sent.map((s) => s.type), ['save_project', 'list_projects', 'open_project']);
+  assert.deepEqual(f.sent[0], { type: 'save_project', name: 'Koi', copy: false });
+});
+
+test('generation tools pass the request to the page, which uses the person\'s own keys', async () => {
+  const { bridge, sent } = fake({ generate_image: { ok: true, scene: { version: 1 } }, generate_music: { music: 'rain.mp3', provider: 'gemini' }, direct_scene: { rationale: 'A candle.', living: 2, ambience: 'fire' } });
+  const mcp = createMcp(bridge);
+  const call = (name, args) => mcp.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }).then((r) => r.result);
+  const image = await call('generate_image', { prompt: 'a koi pond', style: 'Pixel art' });
+  assert.match(image.content[0].text, /Picture made/);
+  assert.deepEqual(sent.at(-1), { type: 'generate_image', prompt: 'a koi pond', style: 'Pixel art' });
+  assert.match((await call('generate_music', { prompt: 'slow piano' })).content[0].text, /rain\.mp3/);
+  assert.match((await call('direct_scene', {})).content[0].text, /2 living effects[\s\S]*fire/);
+  assert.equal((await call('generate_image', {})).isError, true);
+});
+
+test('a missing key reaches the agent as advice, not a crash', async () => {
+  const { bridge } = fake();
+  bridge.send = async () => { throw new Error('Add an OpenAI or Gemini key under Keys first. Pictures need one of those.'); };
+  const r = await createMcp(bridge).handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'generate_image', arguments: { prompt: 'x' } } });
+  assert.equal(r.result.isError, true);
+  assert.match(r.result.content[0].text, /under Keys/);
+});
+
+test('create_generated_scene sends the code to the page and passes back a compile failure', async () => {
+  const { bridge, sent } = fake();
+  const mcp = createMcp(bridge);
+  const ok = (await call(mcp, 'create_generated_scene', { name: 'Koi pond', glsl: 'vec4 scene(vec2 uv){ return vec4(1.0); }', params: [{ label: 'Fish', min: 1, max: 9, value: 5 }], look: 'dusk' })).result;
+  assert.match(ok.content[0].text, /Generated scene/);
+  assert.deepEqual(sent.at(-1), { type: 'create_generated', generated: { name: 'Koi pond', glsl: 'vec4 scene(vec2 uv){ return vec4(1.0); }', params: [{ label: 'Fish', min: 1, max: 9, value: 5 }] }, look: 'dusk' });
+  const broken = fake({ create_generated: { ok: false, errors: ['The scene did not compile:\nERROR: 0:1: nope'] } });
+  const bad = (await call(createMcp(broken.bridge), 'create_generated_scene', { name: 'x', glsl: 'nope' })).result;
+  assert.equal(bad.isError, true);
+  assert.match(bad.content[0].text, /ERROR: 0:1: nope/);
+  assert.equal((await call(mcp, 'create_generated_scene', { name: 'x' })).result.isError, true);
+});
+
+test('use_as_new_tab hands the scene to the extension, and tells the agent how to guide the person when it is not there', async () => {
+  const ok = fake({ new_tab: { ok: true } });
+  const done = await call(createMcp(ok.bridge), 'use_as_new_tab', { extension_id: 'abcdefghijklmnopabcdefghijklmnop' });
+  assert.match(done.result.content[0].text, /new tab/i);
+  assert.deepEqual(ok.sent[0], { type: 'new_tab', extensionId: 'abcdefghijklmnopabcdefghijklmnop' });
+  const missing = await call(createMcp(fake({ new_tab: { ok: false, reason: 'unreachable', message: 'did not answer' } }).bridge), 'use_as_new_tab');
+  assert.equal(missing.result.isError, true);
+  const help = missing.result.content[0].text;
+  for (const needed of [/Chrome/, /chrome:\/\/extensions/, /Load unpacked/, /chrome-extension/, /chromewebstore\.google\.com/, /0\.2\.0/, /export_scene/, /Use a scene file/]) assert.match(help, needed);
+  const refused = await call(createMcp(fake({ new_tab: { ok: false, reason: 'refused', message: 'The scene in this file has problems: x' } }).bridge), 'use_as_new_tab');
+  assert.match(refused.result.content[0].text, /problems: x/);
+  const bad = await call(createMcp(fake().bridge), 'use_as_new_tab', { extension_id: 'nope' });
+  assert.equal(bad.result.isError, true);
+});
+
+test('the guide for a first conversation ships with the tools', async () => {
+  const mcp = createMcp(fake().bridge);
+  const init = await mcp.handle({ jsonrpc: '2.0', id: 0, method: 'initialize', params: {} });
+  for (const needed of [/ask/i, /create_generated_scene/, /screenshot/, /use_as_new_tab/]) assert.match(init.result.instructions, needed);
+});
+
+test('update_scene says how to send the change when the patch is missing', async () => {
+  const f = fake();
+  const r = await call(createMcp(f.bridge), 'update_scene', { audio: { ambience: { kind: 'water' } } });
+  assert.equal(r.result.isError, true);
+  assert.match(r.result.content[0].text, /"patch"/);
+  assert.equal(f.sent.length, 0);
+});
+
+test('edit_generated_scene sends small edits to the page instead of the whole code', async () => {
+  const f = fake();
+  const r = await call(createMcp(f.bridge), 'edit_generated_scene', { edits: [{ find: 'GLOW = 0.03', replace: 'GLOW = 0.015' }] });
+  assert.match(r.result.content[0].text, /screenshot/i);
+  assert.deepEqual(f.sent[0], { type: 'edit_generated', edits: [{ find: 'GLOW = 0.03', replace: 'GLOW = 0.015' }] });
+  const none = await call(createMcp(fake().bridge), 'edit_generated_scene', {});
+  assert.equal(none.result.isError, true);
+  const refused = await call(createMcp(fake({ edit_generated: { ok: false, errors: ['Edit 1: not found in the code.'] } }).bridge), 'edit_generated_scene', { edits: [{ find: 'x', replace: 'y' }] });
+  assert.match(refused.result.content[0].text, /Edit 1: not found/);
+});
+
+test('export_scene can make a clip for sharing, with the sentence the scene was drawn from', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vibe-clip-'));
+  const f = fake({ export: { mime: 'video/mp4', base64: Buffer.from('mp4!').toString('base64') } });
+  const r = await call(createMcp(f.bridge, { cwd: dir }), 'export_scene', { format: 'clip', path: 'pond', caption: 'Fireflies over a pond' });
+  assert.match(r.result.content[0].text, /pond\.mp4/);
+  assert.deepEqual(f.sent[0], { type: 'export', format: 'clip', options: { caption: 'Fireflies over a pond' } });
+  assert.equal(readFileSync(join(dir, 'pond.mp4'), 'utf8'), 'mp4!');
+});
+
+test('an iPhone photo is converted on this machine first, or explained when it cannot be', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vibe-heic-'));
+  writeFileSync(join(dir, 'IMG_1.HEIC'), 'heic');
+  assert.equal(kindOfPath('/a/IMG_1.HEIC'), 'image');
+  const f = fake();
+  const ok = await call(createMcp(f.bridge, { cwd: dir, toJpeg: async (p) => { assert.match(p, /IMG_1\.HEIC$/); return '/tmp/made/IMG_1.jpg'; } }), 'create_scene', { path: 'IMG_1.HEIC' });
+  assert.equal(ok.result.isError, undefined);
+  assert.equal(f.sent[0].fileUrl, '/agent/file/id-of-IMG_1.jpg');
+  assert.equal(f.sent[0].name, 'IMG_1.HEIC');
+  const no = await call(createMcp(fake().bridge, { cwd: dir, toJpeg: async () => null }), 'create_scene', { path: 'IMG_1.HEIC' });
+  assert.equal(no.result.isError, true);
+  assert.match(no.result.content[0].text, /JPEG/);
+});

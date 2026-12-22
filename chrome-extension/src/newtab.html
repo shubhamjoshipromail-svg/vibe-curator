@@ -9,6 +9,7 @@
   <body class="newtab-page">
     <main class="vibe-stage" id="stage">
       <img class="scene-image" id="scene-image" alt="">
+      <div class="local-scene" id="local-scene" hidden></div>
       <div class="scene-wash" aria-hidden="true"></div>
       <div class="ambient-orb orb-one" aria-hidden="true"></div>
       <div class="ambient-orb orb-two" aria-hidden="true"></div>
@@ -32,6 +33,11 @@
         <button class="primary" id="enable-sound">Enable sound</button>
         <button class="icon-button" id="toggle-play" hidden aria-label="Play ambient sound">▶</button>
       </section>
+      <div class="scene-file">
+        <button id="use-scene-file" title="Play a .vibe.json scene made with the Vibe Curator playground or agent plugin. It stays on this device.">Use a scene file</button>
+        <button id="clear-scene-file" hidden>Back to built-in scenes</button>
+        <input id="scene-file-input" type="file" accept=".json,application/json" hidden>
+      </div>
       <p class="status" id="status" role="status"></p>
     </main>
     <script type="module" src="./newtab.ts"></script>

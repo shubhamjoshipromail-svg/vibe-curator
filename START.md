@@ -1,0 +1,179 @@
+# Start here if a person gave you this link
+
+You are an AI agent (Claude Code, Codex, Cursor or similar) and someone pasted
+this repository's address into the chat. They want a living picture, drawn
+from their own words, playing on their screen. Your job is to get them there
+through the conversation. They should not have to read anything or leave the
+chat except for the one or two clicks only they can make.
+
+Everything runs on their machine. There is no account, no key and no server
+of ours. Do not ask for a key.
+
+## 0. Can you run commands?
+
+You need a shell on the person's machine, `git`, and Node 20 or newer
+(`node --version`). If you have no shell (a plain chat window), say so in one
+sentence and tell them to paste the same link into a coding agent such as
+Claude Code, Codex or Cursor. Stop there.
+
+## 1. Set up (about ten seconds, nothing to install)
+
+```bash
+git clone --depth 1 https://github.com/shubhamjoshipromail-svg/vibe-curator ~/vibe-curator
+```
+
+If `~/vibe-curator` already exists, run `git -C ~/vibe-curator pull` instead.
+There is no `npm install`: the tools have no dependencies and the page is
+already built.
+
+Every tool is one command. The first call starts a small server in the
+background and opens a preview tab in their browser (Chrome when it is there):
+
+```bash
+node ~/vibe-curator/packages/plugin/bin/vibe-curator.mjs tools        # what you can do
+node ~/vibe-curator/packages/plugin/bin/vibe-curator.mjs call get_guide
+```
+
+Tell the person, in one sentence, that a tab is about to open on their
+machine and that nothing leaves it.
+
+## 2. Ask one question
+
+Ask what they want to see. If they have no idea, offer three: a cat asleep at
+a rainy window, fireflies over a pond under a full moon, a hot air balloon
+festival at sunrise. If they gave you a picture or a clip instead, skip to
+"A picture or clip" below.
+
+## 3. Draw it, and look at it before you show it
+
+Read `generatedSceneContract` in the guide: it has the rules, a worked
+example and a checklist of the mistakes models make. Write the scene to a
+file, then send it:
+
+```bash
+node ~/vibe-curator/packages/plugin/bin/vibe-curator.mjs call create_generated_scene \
+  --json '{"name":"Firefly pond","glsl_file":"/absolute/path/scene.glsl","params":[{"label":"Fireflies","min":0,"max":40,"value":18}]}'
+node ~/vibe-curator/packages/plugin/bin/vibe-curator.mjs call screenshot
+```
+
+`screenshot` prints the path of a PNG. Open it and look. Take a second one a
+few seconds later to judge the movement. Then be your own harshest critic:
+
+- Does anything fall, rise or drift the wrong way?
+- Does water reflect what is above it, directly below it?
+- Is the frame full, or is half of it empty or black?
+- Is the thing they asked for in the picture, and will it still be there in a minute?
+
+Fix what you find by sending the same `name` again. Do this at least twice. A
+compile error comes back with the log and changes nothing, so fix and resend.
+
+## 4. Hand it over and take changes in words
+
+Tell them it is playing in the tab, in a sentence or two, and name the
+sliders you gave it. Ask what to change.
+
+A change to the picture is a small edit, never a rewrite. "Smaller glows" or
+"warmer lights" touches a line or two: read the code with `get_scene`, then
+replace just those lines. Everything else stays exactly as it was.
+
+```bash
+node ~/vibe-curator/packages/plugin/bin/vibe-curator.mjs call edit_generated_scene \
+  --json '{"edits":[{"find":"const float GLOW_SIZE = 0.030;","replace":"const float GLOW_SIZE = 0.015;"}]}'
+```
+
+An edit that does not match or does not compile changes nothing and says why.
+Send the whole scene again (same `name`) only when they want a different
+picture. They can also adjust it themselves in the tab: every number you
+named at the top of the code is a slider there, every colour a swatch, and
+the code itself can be edited live. So name your numbers, as the guide says.
+
+Change the look, colours or sound with
+`update_scene` (the guide lists eleven looks and five ambiences), for
+example `call update_scene --json '{"patch":{"tone":{"brightness":0.2}}}'`. Look at a
+screenshot after every change.
+
+## 5. Ask where it should live, and put it there
+
+**Their Chrome new tab.**
+
+```bash
+node ~/vibe-curator/packages/plugin/bin/vibe-curator.mjs call use_as_new_tab
+```
+
+If the extension is not in their browser, the answer is the exact steps: they
+add it from the Chrome Web Store (one click), or you build it here and they
+load the folder in Chrome (three clicks). Then call again; there is no ID to
+copy. Give them one step at a time and wait for each. A new tab is silent.
+
+**Their desktop.** Save a page that plays by itself, then open it in its own
+window with no browser bars:
+
+```bash
+node ~/vibe-curator/packages/plugin/bin/vibe-curator.mjs call export_scene format=html path=$HOME/Pictures/firefly-pond
+open -na "Google Chrome" --args --app="file://$HOME/Pictures/firefly-pond.html" --start-fullscreen    # macOS
+```
+
+On Windows use `start chrome --app=file:///C:/.../firefly-pond.html --start-fullscreen`;
+on Linux `google-chrome --app=file:///.../firefly-pond.html --start-fullscreen`.
+The file needs nothing else and works offline. There is no native wallpaper
+app in this version; say so if they ask for one.
+
+**A clip to post.** `export_scene format=clip caption="<the sentence they gave you>" path=...`
+makes a 12-second video for social feeds: the sentence types on, the scene
+plays, the look flips through three dithers. It takes 12 seconds, and the
+preview tab must be the one in front while it records. Offer it when they
+like what they see.
+
+**A file to share.** `export_scene` with `format=gif`, `video` or `scene`
+(a few kilobytes that anyone with Vibe Curator can open and remix).
+
+**Keep it for later.** `save_project` puts it in the library in the tab.
+
+## 6. Finish
+
+Tell them what you made and where it is. Leave the server running while they
+are still playing with it; stop it with
+`node ~/vibe-curator/packages/plugin/bin/vibe-curator.mjs stop` when they are done.
+
+If they will want this again, offer to add the tools to their agent for good,
+so next time they only have to ask:
+
+- Claude Code: `claude mcp add vibe-curator -- node ~/vibe-curator/packages/plugin/bin/vibe-curator.mjs`
+- Codex: `codex mcp add vibe-curator -- node ~/vibe-curator/packages/plugin/bin/vibe-curator.mjs`
+- Others: `{ "mcpServers": { "vibe-curator": { "command": "node", "args": ["/absolute/path/to/vibe-curator/packages/plugin/bin/vibe-curator.mjs"] } } }`
+
+## A picture or clip
+
+`create_scene path=/absolute/path/photo.jpg look=dusk` turns their own image
+or video into a living, dithered scene. JPEG, PNG, WebP, GIF, AVIF, SVG, MP4,
+WebM and MOV work; an iPhone's HEIC photo is converted for you on a Mac, and
+elsewhere you convert it to JPEG first.
+
+A photo starts with a gentle drift. That is the beginning, not the result.
+Take a screenshot, see what is in it, and bring those things to life:
+
+1. Try two or three looks and keep the one that suits it. `cinematic` keeps
+   the photo's colours, `dusk` and `moss` recolour it, `bayer-1bit` and
+   `atkinson` are black and white, `neon` traces its outlines, `text` rebuilds
+   it from characters. A dark photo is lifted for you in the looks with a few
+   fixed colours; `tone.brightness` changes that.
+2. Put living effects where they belong: `rain` over a sky or a window, `fire`
+   on a real flame, `light-flicker` on a lamp. Each takes a `region` you read
+   off the screenshot.
+
+   ```bash
+   node ~/vibe-curator/packages/plugin/bin/vibe-curator.mjs call update_scene \
+     --json '{"patch":{"living":[{"kind":"fire","enabled":true,"region":{"x":0.44,"y":0.55,"width":0.12,"height":0.25},"intensity":0.8,"speed":1}]}}'
+   ```
+3. Write a shader for what only this photo needs, with `add_effect`: ripples
+   on its lake, stars in its sky, fog in its valley.
+
+Then sections 4 to 6 apply as they are. Look before you describe.
+
+## Rules
+
+- Never describe a result you have not looked at.
+- One question or one instruction at a time. Wait for the answer.
+- Nothing is uploaded. If they ask, say so plainly: the scene is code that
+  runs in their browser, and the files stay on their disk.
+- Do not edit this repository to make a scene work. A scene is data you send.

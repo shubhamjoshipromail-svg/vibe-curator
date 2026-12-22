@@ -1,5 +1,189 @@
 # Vibe Curator
 
+**Describe a scene. Your own AI draws it, live, for your new tab. Free, open source, and it runs entirely on your machine.**
+
+![Hot air balloons drifting over hills at sunrise, drawn live by code from one sentence](docs/media/balloons.gif)
+
+*Drawn from one sentence: "A hot air balloon festival at sunrise over rolling hills". It is code running live, not a video.*
+
+Paste this into Claude Code, Codex, Cursor or any agent that can run commands:
+
+```
+Set up https://github.com/shubhamjoshipromail-svg/vibe-curator and draw me a scene.
+```
+
+It asks what you want to see. You type one sentence: *a cat asleep on a
+windowsill while it rains on the city outside*. The agent writes the whole
+picture as a small program that draws itself, frame by frame, looks at its
+own screenshots and fixes them, and shows it to you in a tab. It is not a
+video and there is no photo underneath. Then you tell it where the picture
+should live, and it puts it there: your new tab, a window on your desktop, a
+GIF. All of it happens in the chat, on the AI plan you already pay for.
+
+Have a photo or a clip instead? Say *use this picture* with its path and it
+becomes a living, dithered scene the same way.
+
+*If you are the agent reading this: follow [START.md](START.md).*
+
+## Why not just ask a chatbot for this?
+
+You can ask any model for an animated scene and get a block of code. Three
+things are different here.
+
+1. **It looks at what it made.** A model writing a picture blind gets things
+   wrong that it cannot know about: rain that falls upward, a moon with no
+   reflection, a whale that swims out of frame and leaves an empty sea. Vibe
+   Curator runs the code, shows the model four moments of its own scene, and
+   makes it fix what it sees, twice. You watch each draft arrive. Ten
+   descriptions were run this way while building it: all ten compiled, and
+   eight are in the gallery exactly as the model wrote them, each with its
+   sentence. The clearest failure, a whale that left the frame, became a new
+   rule, and the same sentence came out right on the next run.
+2. **You get a scene, not a code block.** Every scene comes with its own
+   sliders, eleven looks (1-bit dithering, newsprint, a handheld-console
+   palette, neon, cinematic), synthesised sound, and a line to type changes
+   into: *more fish, darker water*.
+3. **It has somewhere to live.** One press makes it your new tab. Or save one
+   HTML file that plays by itself, a GIF, a video, or a scene file a few
+   kilobytes long that anyone can open and remix.
+
+Nothing needs an account or a server of ours, and nothing is uploaded.
+
+## What happens when you paste the link
+
+1. **Setup takes seconds.** The agent clones this repository and runs one
+   command. There is nothing to install: the tools have no dependencies. A
+   preview tab opens on your machine.
+2. **You say what you want to see.** The agent draws it, checks its own work
+   and shows you. Ask for changes in plain words: *make it night, add fog*.
+   A change edits the line or two involved, in seconds; nothing is redrawn
+   from scratch. You can also adjust it yourself in the tab: the scene's
+   sizes, speeds and counts are sliders, its colours are swatches, and the
+   code is there to edit live if you want to.
+3. **You say where it goes.**
+   - **New tab:** the agent hands it to the
+     [Vibe Curator Chrome extension](https://chromewebstore.google.com/detail/vibe-curator/niamjnjkmfnlpcejieffodipboacfdnm).
+     If it is not in your browser yet, the agent walks you through adding it:
+     one click in the store, or three to load the copy in this repository.
+   - **Desktop:** one self-contained page, opened full screen in its own
+     window. It works offline.
+   - **A clip to post:** twelve seconds made for a feed. Your sentence types
+     on, the scene plays, and the look flips through three kinds of dither.
+   - **A file:** a GIF, a video, or a scene file a few kilobytes long that
+     anyone can open and remix.
+
+Want the tools in your agent for good, so next time you only have to ask?
+
+```
+claude mcp add vibe-curator -- node ~/vibe-curator/packages/plugin/bin/vibe-curator.mjs
+codex mcp add vibe-curator -- node ~/vibe-curator/packages/plugin/bin/vibe-curator.mjs
+```
+
+```json
+{ "mcpServers": { "vibe-curator": { "command": "node", "args": ["/absolute/path/to/vibe-curator/packages/plugin/bin/vibe-curator.mjs"] } } }
+```
+
+### Prefer to click around yourself?
+
+The preview tab is a full studio: a gallery of finished scenes, sliders,
+eleven looks, sound, and every export. Open it without an agent:
+
+```bash
+node packages/plugin/bin/vibe-curator.mjs --open
+```
+
+With a Claude, OpenAI or Gemini key of your own it can also draw a scene from
+a sentence by itself, showing each draft as it arrives. See
+[Bring your own key](#bring-your-own-key).
+
+## It also brings pictures and clips to life
+
+The engine underneath is a dithering renderer, and it works on your own
+media too. Drop in an image or a video, pick a look, add rain or a swaying
+flame to part of a still, and export it the same ways. Your agent gets
+seventeen tools for this: create a scene from a file, change anything about it,
+write a new effect as a shader, attach music, take a screenshot to check its
+own work, save and export.
+
+> Take ~/Pictures/harbour.jpg and make it look like a rainy night on an old
+> handheld console. Save it as a GIF.
+
+## What is in the box
+
+| | |
+|---|---|
+| **Dithering** | Bayer 2×2, 4×4, 8×8, blue noise, halftone dots, Floyd–Steinberg, Atkinson. All of them keep the picture's brightness: a region that reflects 30% light gets 30% lit pixels. |
+| **Colour** | Six preset palettes, your own list of 2 to 16 colours, or colours picked from the picture. Colours are matched the way eyes judge them (OKLab). |
+| **Tone** | Brightness and contrast before the dither, for dark pictures. |
+| **Movement** | Gentle drift or flow for stills, shimmering grain, video as a source, and three built-in animated scenes: koi, clouds, a blooming flower. |
+| **Generated scenes** | A whole animated picture drawn live by code, with no photo underneath: koi that bend as they swim, flowers that open and fold, jellyfish, a city in the rain, northern lights, a campfire, a sunset, lanterns over a river. Sixteen ship in the gallery, eight of them written by a model from one sentence and kept unedited; your agent, or a model on your own key, writes new ones from a description and is then shown its own frames and made to fix what looks wrong. Each scene brings its own sliders. A scene is a few kilobytes of text. |
+| **Feel** | Six controls named for a feeling instead of a number: Mood, Motion, Depth, Glow, Atmosphere, Intensity. |
+| **Treatments** | Motion cells, edge echo and tracked grid redraw the picture from its own movement and edges. |
+| **Living effects** | Rain, flame sway and light flicker on the part of a still you draw a box around. |
+| **Sound** | Synthesised rain, wind, fire, room and water, plus a music file of your own, with separate volumes. Effects can react to it. Sound only starts when you press the button. |
+| **Effects** | Ten built in, and any number written by an agent as one small GLSL function. Effects are checked before they run. |
+| **Library and player** | Projects saved in your browser with shelves, folders, tags and search; a gallery of scenes to remix; a full-screen player whose controls fade away. |
+| **Export** | PNG, looping GIF, video, a single self-playing HTML file, and a reopenable scene file that carries its music. |
+| **Performance** | Light, Balanced or Full, so a wallpaper can idle at 15 frames a second. |
+
+### Bring your own key
+
+Everything above works with no key. The **Create with AI** section of the
+editor adds what the original studio did with paid services, on an account
+that is yours:
+
+| You type | It makes | Needs a key for |
+|---|---|---|
+| "slow scanlines with an amber glow" | A new effect with its own sliders. It is compiled at once; if the compiler objects, the complaint goes back to the model, up to three tries. You can also ask it to change an effect you already have. | Claude, OpenAI or Gemini, or a local model |
+| "bring it to life" | A model that can see looks at your picture, places rain, flame sway and flicker where they belong, and picks an ambience. | Claude, OpenAI or Gemini, or a local model that can see |
+| "slow warm piano for a rainy evening" | About 30 seconds of looping music, attached to the scene. | Gemini (Lyria) or ElevenLabs |
+| "a lantern-lit koi pond at dusk" | A new source picture, opened as a scene. | OpenAI or Gemini |
+
+How it works, plainly:
+
+- **Press Keys**, paste a key, press Test. A key is kept in that browser on
+  that device and is sent only to the provider it belongs to. There is no Vibe
+  Curator server for it to pass through. Anyone who can use that browser
+  profile could read it, so use a key with a spending limit.
+- **You pay the provider**, at their prices: roughly a tenth of a cent for an
+  effect, a cent or so for a picture, and from a few cents to around ten for
+  music depending on the provider.
+- **No key at all:** under Keys, "Use a model on your own machine" takes the
+  address of anything that speaks the OpenAI chat format (Ollama, LM Studio,
+  OpenRouter and others). A local model writes effects for free.
+- **A subscription is not a key.** A Claude or ChatGPT subscription cannot be
+  used from a web page. To use the plan you already pay for, use
+  [your agent](#what-happens-when-you-paste-the-link): it does the writing and the looking itself
+  and needs no key.
+- **Gemini's free plan** allows text only. Pictures and music from Gemini need
+  billing switched on for the key; the page says so when that is the reason.
+- Models get renamed. Each one the page uses can be changed under Keys → Models.
+
+Not here yet: turning a still into a video clip. The original did it with
+Google's Veo, which could not be checked while writing this.
+
+![The same photo in 1-bit Atkinson](docs/media/atkinson.png)
+
+## How it is built
+
+- [`packages/engine`](packages/engine) — the renderer. TypeScript, raw WebGL2, no dependencies.
+- [`packages/playground`](packages/playground) — the page.
+- [`packages/plugin`](packages/plugin) — the agent plugin: a small local server and the tools. No dependencies.
+- [`chrome-extension`](chrome-extension) — the New Tab extension.
+
+Working on it, or pointing an agent at it? Read [AGENTS.md](AGENTS.md).
+
+Licensed under [MIT](LICENSE).
+
+---
+
+# The original studio (v1)
+
+Everything below describes the first Vibe Curator: the hosted studio with
+image, music and effect generation, the Market and the Player. It is still in
+this repository, still builds, and is unchanged by the work above.
+
+### An AI-native creative environment for turning an idea, image, or video into a living audiovisual world.
 **Describe a scene, and it becomes a living picture with motion and music that you can keep editing.**
 
 ![Vibe Curator: four real results, a sleeping cat, hot air balloons, a windmill and a space station](docs/cover.svg)

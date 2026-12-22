@@ -1,5 +1,6 @@
 import { getState, onStoredState, sendRequest } from './client';
 import type { ExtensionState } from './core';
+import { setUpSceneFiles } from './local-scene-ui';
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const stage = element<HTMLElement>('stage');
@@ -84,3 +85,5 @@ volume.addEventListener('change', () => {
 });
 onStoredState(render);
 void getState().then(render).catch((error) => { status.textContent = error instanceof Error ? error.message : 'Vibe Curator could not start.'; });
+
+setUpSceneFiles(stage, status);

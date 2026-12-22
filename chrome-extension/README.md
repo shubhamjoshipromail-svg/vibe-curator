@@ -33,6 +33,37 @@ The extension is intentionally separate from the website's Vite build and server
 
 To restore Chrome's default New Tab, disable or remove Vibe Curator at `chrome://extensions`.
 
+## Play a scene you made yourself
+
+The New Tab page can play a scene file (`.vibe.json`) made with the
+[playground or agent plugin](../README.md). Open a new tab, choose **Use a
+scene file** in the bottom-left corner (or drop the file on the page), and it
+replaces the built-in picture. **Back to built-in scenes** removes it. A scene
+file is silent in a new tab, so sound is not offered over it unless a built-in
+vibe is already playing.
+
+The file is checked, stored in this extension's own storage on this device, and
+drawn by the bundled renderer. It is never sent anywhere. New looks and effects
+arrive as scene files, so they need no extension update. See
+[AGENTS.md](../AGENTS.md#the-chrome-extension) for what does need one.
+
+## One press from the studio
+
+The studio's **Use as my new tab** button sends the open scene straight to
+this extension, with no file to save. The message is accepted only from the
+studio, which is a page served from `localhost` or `127.0.0.1` on this
+machine, carries the text of a scene file, and goes through the same
+check as a file you pick. It never touches the preset or the sound.
+
+An agent does the same from the chat with the `use_as_new_tab` tool.
+
+The studio looks for the store extension first, then for a copy loaded from
+this repository, so there is no id to copy. The repository copy always has the
+id `efpihgaplhabcjgienedleiljpkgoplj`, because `public/manifest.json` carries a
+public `key`. `npm run package` removes that key from the store zip, which
+keeps the store's own id. If you change the key, `use_as_new_tab
+extension_id=<the new id>` tells the studio, which remembers it.
+
 ## Connect the website
 
 Chrome assigns an ID after the extension is loaded or published. Production builds default to the published Vibe Curator item. To test an unpacked build with a different ID, override it in the website build environment:
@@ -43,7 +74,7 @@ VITE_CHROME_EXTENSION_ID=niamjnjkmfnlpcejieffodipboacfdnm
 
 Rebuild the website. Its **Set as Chrome Vibe** action sends a versioned request and displays success only after the extension validates the preset, updates active audio when needed, commits `chrome.storage.local`, and returns a matching acknowledgement.
 
-Unpacked IDs are suitable for local testing but may differ across machines or paths.
+A copy loaded from this repository has the fixed id given above.
 
 The stable production item URL is used by the website's Chrome button. It serves the latest approved version without requiring a website link change for every extension update.
 
@@ -53,6 +84,8 @@ The stable production item URL is used by the website's Chrome button. It serves
 - `offscreen.ts` is the only persistent audio owner. It acknowledges play, pause, track, and volume changes after they take effect.
 - `newtab.ts` and `popup.ts` are thin clients. Closing either does not own or stop audio.
 - `core.ts` contains the shared data contract and strict runtime validators.
+
+Scene files are a separate, local path (`local-scene.ts`): the user picks a file on their own device, and it may contain shader effects and an inline picture or video. The website handoff below is unchanged.
 
 The external payload is a safe projection of the website preset—not the full application document. It rejects unknown fields, raw effects/GLSL, private `assetId` values, video, `blob:`/`data:` URLs, arbitrary hosts, unsafe paths, non-finite controls, invalid colors, oversized strings, and unsupported scene/source identifiers.
 

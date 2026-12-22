@@ -1,0 +1,7 @@
+{
+  "name": "vibe-curator",
+  "version": "2.0.0",
+  "description": "Turn any picture or clip into a living, dithered scene. Your agent writes the look and the shader effects; everything renders on your machine.",
+  "license": "MIT",
+  "keywords": ["dither", "shader", "generative-art", "webgl"]
+}
