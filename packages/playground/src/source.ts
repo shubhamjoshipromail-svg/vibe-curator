@@ -115,6 +115,20 @@ function loadVideo(url: string): Promise<HTMLVideoElement> {
 export async function loadSource(blob: Blob, kind: 'image' | 'video'): Promise<LoadedSource> {
   const url = URL.createObjectURL(blob);
   try {
+    if (kind === 'image' && blob.type === 'image/svg+xml') {
+      // A drawing becomes pixels once, here: graphics cards read one without a set size as a blank,
+      // and the new tab takes only plain pictures.
+      const drawn = await loadImage(url);
+      const k = 1920 / Math.max(drawn.naturalWidth, drawn.naturalHeight);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(drawn.naturalWidth * k));
+      canvas.height = Math.max(1, Math.round(drawn.naturalHeight * k));
+      canvas.getContext('2d')!.drawImage(drawn, 0, 0, canvas.width, canvas.height);
+      const png = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/png'));
+      if (!png) throw new Error('That drawing could not be read.');
+      URL.revokeObjectURL(url);
+      return loadSource(png, 'image');
+    }
     if (kind === 'image') {
       return { kind, element: await loadImage(url), blob, release: () => URL.revokeObjectURL(url) };
     }

@@ -159,7 +159,7 @@ test('use_as_new_tab hands the scene to the extension, and tells the agent how t
   const missing = await call(createMcp(fake({ new_tab: { ok: false, reason: 'unreachable', message: 'did not answer' } }).bridge), 'use_as_new_tab');
   assert.equal(missing.result.isError, true);
   const help = missing.result.content[0].text;
-  for (const needed of [/Chrome/, /chrome:\/\/extensions/, /Load unpacked/, /chrome-extension/, /extension_id/, /export_scene/, /Use a scene file/]) assert.match(help, needed);
+  for (const needed of [/Chrome/, /chrome:\/\/extensions/, /Load unpacked/, /chrome-extension/, /chromewebstore\.google\.com/, /0\.2\.0/, /export_scene/, /Use a scene file/]) assert.match(help, needed);
   const refused = await call(createMcp(fake({ new_tab: { ok: false, reason: 'refused', message: 'The scene in this file has problems: x' } }).bridge), 'use_as_new_tab');
   assert.match(refused.result.content[0].text, /problems: x/);
   const bad = await call(createMcp(fake().bridge), 'use_as_new_tab', { extension_id: 'nope' });
@@ -198,4 +198,18 @@ test('export_scene can make a clip for sharing, with the sentence the scene was 
   assert.match(r.result.content[0].text, /pond\.mp4/);
   assert.deepEqual(f.sent[0], { type: 'export', format: 'clip', options: { caption: 'Fireflies over a pond' } });
   assert.equal(readFileSync(join(dir, 'pond.mp4'), 'utf8'), 'mp4!');
+});
+
+test('an iPhone photo is converted on this machine first, or explained when it cannot be', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vibe-heic-'));
+  writeFileSync(join(dir, 'IMG_1.HEIC'), 'heic');
+  assert.equal(kindOfPath('/a/IMG_1.HEIC'), 'image');
+  const f = fake();
+  const ok = await call(createMcp(f.bridge, { cwd: dir, toJpeg: async (p) => { assert.match(p, /IMG_1\.HEIC$/); return '/tmp/made/IMG_1.jpg'; } }), 'create_scene', { path: 'IMG_1.HEIC' });
+  assert.equal(ok.result.isError, undefined);
+  assert.equal(f.sent[0].fileUrl, '/agent/file/id-of-IMG_1.jpg');
+  assert.equal(f.sent[0].name, 'IMG_1.HEIC');
+  const no = await call(createMcp(fake().bridge, { cwd: dir, toJpeg: async () => null }), 'create_scene', { path: 'IMG_1.HEIC' });
+  assert.equal(no.result.isError, true);
+  assert.match(no.result.content[0].text, /JPEG/);
 });

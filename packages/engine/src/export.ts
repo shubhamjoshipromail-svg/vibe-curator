@@ -30,16 +30,17 @@ export interface Frames {
 }
 
 /** JSON merge patch (RFC 7396): objects merge, everything else replaces, null removes. One addition, below. */
-export function mergePatch(target: unknown, patch: unknown): unknown {
+export function mergePatch(target: unknown, patch: unknown, field = ''): unknown {
   if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) return structuredClone(patch);
   const from = typeof target === 'object' && target !== null && !Array.isArray(target) ? (target as Record<string, unknown>) : {};
   const to = patch as Record<string, unknown>;
   // A patch that switches `kind` (preset palette to automatic, say) replaces the
-  // object, so fields that belonged to the old kind do not linger.
-  const base: Record<string, unknown> = 'kind' in to && to.kind !== from.kind ? {} : { ...from };
+  // object, so fields that belonged to the old kind do not linger. Every kind of
+  // motion and ambience has the same fields, so there the others stay.
+  const base: Record<string, unknown> = 'kind' in to && to.kind !== from.kind && field !== 'motion' && field !== 'ambience' ? {} : { ...from };
   for (const [key, value] of Object.entries(patch as Record<string, unknown>)) {
     if (value === null) delete base[key];
-    else base[key] = mergePatch(base[key], value);
+    else base[key] = mergePatch(base[key], value, key);
   }
   return base;
 }

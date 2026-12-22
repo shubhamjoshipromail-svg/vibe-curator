@@ -138,6 +138,15 @@ It is recorded in real time by the browser, paced by the clock, so a tab in
 the background records slowly. The page remembers the sentence only while
 the scene is open (`madeFrom`); it is not a scene field.
 
+**What happens to a new photo.** `alive.ts` gives a still a gentle drift.
+`light.ts` measures its light when a look with a preset palette goes on and
+lifts a dark one, as ordinary tone; `wear` in `main.ts` puts a look on and
+takes back what the last one brought. `source.ts` turns an SVG into pixels,
+because a graphics card reads one without a set size as a blank. The plugin
+converts HEIC with macOS's own `sips`. After changing a look or a built-in
+effect, try it on a dark photo, a pale drawing and a busy one: a look that
+flatters the sample can flatten all three.
+
 **Add an ambience.** Add the kind to `AMBIENCE_KINDS` in `audio-math.ts` and
 `scene.ts`, and its recipe to `audio.ts`. Ambience is synthesised; do not add
 audio files.
@@ -243,6 +252,10 @@ the pull request.
 
 **Try it locally.** `npm ci && npm run build` in `chrome-extension`, then
 `chrome://extensions` → Developer mode → Load unpacked → the `dist` folder.
+The `key` in `public/manifest.json` gives that copy a fixed id, which the
+studio knows (`LOCAL_BUILD_ID` in `newtab.ts`), so nobody copies an id. The
+store refuses a manifest with a key, so `scripts/store-manifest.mjs` takes it
+out of the zip. Change one and you must change the other.
 Open a new tab and use **Use a scene file**. `npm run package` makes the store
 zip under `artifacts/`. Publishing to the Chrome Web Store is done by the
 owner; do not attempt it.

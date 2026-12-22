@@ -9,6 +9,8 @@ import type { SceneBundle } from '@vibe-curator/engine';
 /** The extension's id on the Chrome Web Store. */
 export const EXTENSION_ID = 'niamjnjkmfnlpcejieffodipboacfdnm';
 export const EXTENSION_URL = `https://chromewebstore.google.com/detail/vibe-curator/${EXTENSION_ID}`;
+/** The id of a build loaded unpacked from this repository, fixed by `key` in the extension's manifest. */
+export const LOCAL_BUILD_ID = 'efpihgaplhabcjgienedleiljpkgoplj';
 const OVERRIDE_KEY = 'vibe.extensionId';
 
 export type Sender = (id: string, message: Record<string, unknown>) => Promise<unknown>;
@@ -23,23 +25,31 @@ export function extensionId(storage: Pick<Storage, 'getItem'> | undefined = type
   return named && /^[a-p]{32}$/.test(named) ? named : EXTENSION_ID;
 }
 
+/** Every id worth trying, best first: one the person named, the store's, then a build loaded from this repository. */
+export function extensionIds(storage?: Pick<Storage, 'getItem'>): string[] {
+  return [...new Set([extensionId(storage), EXTENSION_ID, LOCAL_BUILD_ID])];
+}
+
 /** Chrome's own page-to-extension call, when this browser offers it to this page. */
 export function browserSender(): Sender | undefined {
   const runtime = (globalThis as { chrome?: { runtime?: { sendMessage?: (id: string, message: unknown) => Promise<unknown> } } }).chrome?.runtime;
   return runtime?.sendMessage ? (id, message) => runtime.sendMessage!(id, message) : undefined;
 }
 
-export async function sendToNewTab(bundle: SceneBundle, send: Sender | undefined = browserSender(), id = extensionId()): Promise<NewTabResult> {
-  if (!send) return { ok: false, reason: 'unreachable', message: UNREACHABLE };
+export async function sendToNewTab(bundle: SceneBundle, send: Sender | undefined = browserSender(), ids: string | string[] = extensionIds()): Promise<NewTabResult> {
+  const missing: NewTabResult = { ok: false, reason: 'unreachable', message: UNREACHABLE };
+  if (!send) return missing;
   // A new tab is silent, and music can be large, so it stays behind.
-  const { music: _music, ...file } = bundle as SceneBundle & { music?: unknown };
-  const requestId = `web_${crypto.randomUUID().replaceAll('-', '')}`;
-  let answer: unknown;
-  try { answer = await send(id, { v: 1, type: 'scene-file:set', requestId, file: JSON.stringify(file) }); }
-  catch { return { ok: false, reason: 'unreachable', message: UNREACHABLE }; }
-  const reply = answer as { ok?: boolean; error?: { code?: string; message?: string } } | undefined;
-  if (reply?.ok === true) return { ok: true };
-  // An older extension answers too, but only knows the production site's presets.
-  if (reply?.error?.code === 'rejected_scene_file') return { ok: false, reason: 'refused', message: reply.error.message ?? 'The extension refused this scene.' };
-  return { ok: false, reason: 'unreachable', message: UNREACHABLE };
+  const { music: _music, ...rest } = bundle as SceneBundle & { music?: unknown };
+  const file = JSON.stringify(rest);
+  for (const id of [ids].flat()) {
+    let answer: unknown;
+    try { answer = await send(id, { v: 1, type: 'scene-file:set', requestId: `web_${crypto.randomUUID().replaceAll('-', '')}`, file }); }
+    catch { continue; }
+    const reply = answer as { ok?: boolean; error?: { code?: string; message?: string } } | undefined;
+    if (reply?.ok === true) return { ok: true };
+    if (reply?.error?.code === 'rejected_scene_file') return { ok: false, reason: 'refused', message: reply.error.message ?? 'The extension refused this scene.' };
+    // An older extension answers too, but only knows the production site's presets: try the next one.
+  }
+  return missing;
 }

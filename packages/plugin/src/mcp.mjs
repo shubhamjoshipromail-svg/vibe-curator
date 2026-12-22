@@ -2,11 +2,22 @@
  * The tools an agent sees, spoken over the Model Context Protocol.
  * Each tool is a thin wrapper: the work happens in the preview tab.
  */
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { basename, dirname, extname, resolve } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const IMAGE = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif', '.bmp', '.svg'];
+const IMAGE = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif', '.bmp', '.svg', '.heic', '.heif'];
+/** Browsers cannot show these; an iPhone saves them by default. */
+const HEIC = ['.heic', '.heif'];
+
+/** Turn an iPhone photo into a JPEG with the tool macOS ships. Returns the new file, or null when this machine cannot. */
+export async function heicToJpeg(path) {
+  if (process.platform !== 'darwin') return null;
+  const out = join(mkdtempSync(join(tmpdir(), 'vibe-photo-')), `${basename(path, extname(path))}.jpg`);
+  return new Promise((done) => execFile('sips', ['-s', 'format', 'jpeg', '-Z', '3000', path, '--out', out], (err) => done(err || !existsSync(out) ? null : out)));
+}
 const VIDEO = ['.mp4', '.webm', '.mov', '.m4v'];
 const AUDIO = ['.mp3', '.wav', '.ogg', '.m4a', '.aac', '.flac', '.opus'];
 const EXT_OF = { 'image/png': '.png', 'image/gif': '.gif', 'video/webm': '.webm', 'video/mp4': '.mp4', 'text/html': '.html', 'application/json': '.vibe.json' };
@@ -24,17 +35,21 @@ export const FIRST_CONVERSATION = [
 ].join('\n');
 
 const NO_EXTENSION = (repo) => [
-  'The Vibe Curator extension did not answer, so the new tab is unchanged. It has to be version 0.2.0 or newer, in the same Chrome profile as the preview tab. Guide the person through one of these, one step at a time:',
+  'The Vibe Curator extension did not answer, so the new tab is unchanged. It has to be version 0.2.0 or newer, in Chrome, in the same profile as the preview tab. Guide the person through it, one step at a time:',
   '',
-  'A. Install it from this repository (two minutes, once):',
+  'A. From the Chrome Web Store (one click). Have them open',
+  '   https://chromewebstore.google.com/detail/vibe-curator/niamjnjkmfnlpcejieffodipboacfdnm',
+  '   and press "Add to Chrome". Then call use_as_new_tab again. If it still does not answer, the version on the Vibe Curator card at chrome://extensions is probably older than 0.2.0: use B.',
+  '',
+  'B. From this repository (once):',
   `   1. You run: npm ci && npm run build   in ${repo}/chrome-extension`,
-  '   2. They open chrome://extensions in Chrome, switch on Developer mode (top right), press "Load unpacked", and choose the folder',
+  '   2. If the store version is installed, they switch it off at chrome://extensions, so only one extension owns the new tab.',
+  '   3. There, they switch on Developer mode (top right), press "Load unpacked", and choose the folder',
   `      ${repo}/chrome-extension/dist`,
-  '   3. They copy the ID shown on the Vibe Curator card (32 letters) and paste it to you.',
-  '   4. You call use_as_new_tab again with extension_id set to that ID. It is remembered after that.',
-  '   If the preview tab is not in Chrome, open its address in Chrome first.',
+  '   4. You call use_as_new_tab again. The studio finds this build by itself; no id is needed.',
   '',
-  'B. No install by you: call export_scene with format "scene", tell them where the file is, and have them open a new tab, press "Use a scene file" and pick it. This needs the extension too.',
+  'If they have the extension but it still does not answer: export_scene with format "scene", then they open a new tab, press "Use a scene file" and pick that file.',
+  'If the preview tab is not in Chrome, open its address in Chrome first. The first new tab may show a Chrome notice asking whether to keep the change: they press "Keep it".',
 ].join('\n');
 
 export function kindOfPath(path) {
@@ -94,7 +109,7 @@ export const TOOLS = [
     inputSchema: obj({ hint: { type: 'string', description: 'Optional wish, e.g. "a stormy night".' } }) },
   { name: 'use_as_new_tab',
     description: 'Make the open scene the person\'s Chrome new tab, by handing it to the Vibe Curator extension in the same browser as the preview tab. Nothing leaves the machine. If the extension is missing or too old you get the exact steps to guide the person through; follow them one at a time. A new tab is silent: sound is left behind.',
-    inputSchema: obj({ extension_id: { type: 'string', description: 'Only for an extension loaded unpacked: the 32-letter ID shown on its card at chrome://extensions. Remembered once given.' } }) },
+    inputSchema: obj({ extension_id: { type: 'string', description: 'Rarely needed. The store extension and the copy built from this repository are found by themselves. Only for a build with another key: the 32-letter ID on its card at chrome://extensions. Remembered once given.' } }) },
   { name: 'get_guide', description: 'Return the looks, dither modes, palettes, built-in effects, the allowed range of every scene field, and the contract for writing effects.', inputSchema: obj({}) },
 ];
 
@@ -104,7 +119,7 @@ const sceneReply = (r, note) => (r.ok ? text(`${note}\n${JSON.stringify(r.scene,
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 
-export function createMcp(bridge, { cwd = process.cwd(), repo = REPO } = {}) {
+export function createMcp(bridge, { cwd = process.cwd(), repo = REPO, toJpeg = heicToJpeg } = {}) {
   const tools = {
     async create_scene({ path, builtin, look }) {
       if (builtin) return sceneReply(await bridge.send('open_builtin', { ref: String(builtin), look }), `Scene created. Preview: ${bridge.url}\nTake a screenshot to see it.`);
@@ -119,8 +134,13 @@ export function createMcp(bridge, { cwd = process.cwd(), repo = REPO } = {}) {
         try { bundle = JSON.parse(readFileSync(file, 'utf8')); } catch { return failure('That file is not a Vibe Curator scene file.'); }
         return sceneReply(await bridge.send('open_bundle', { bundle }), `Scene opened. Preview: ${bridge.url}`);
       }
-      const r = await bridge.send('load', { fileUrl: bridge.offerFile(file), kind, name: basename(file), look, ref: file });
-      return sceneReply(r, `Scene created. Preview: ${bridge.url}\nTake a screenshot to see it.`);
+      let shown = file;
+      if (HEIC.includes(extname(file).toLowerCase())) {
+        shown = await toJpeg(file);
+        if (!shown) return failure('Browsers cannot show HEIC photos and this machine has no converter I can use. Convert it to JPEG first, then give me that file.');
+      }
+      const r = await bridge.send('load', { fileUrl: bridge.offerFile(shown), kind, name: basename(file), look, ref: file });
+      return sceneReply(r, `Scene created${kind === 'image' ? ', drifting gently' : ''}. Preview: ${bridge.url}\nTake a screenshot to see it.${kind === 'image' ? ' To bring it further to life, add living effects where they belong in the picture (rain in a sky, sway in a flame), or an effect you write.' : ''}`);
     },
     async get_scene() { return sceneReply(await bridge.send('get_scene'), 'Current scene:'); },
     async update_scene({ patch }) {

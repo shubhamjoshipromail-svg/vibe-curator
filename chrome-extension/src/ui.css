@@ -99,6 +99,8 @@ button:disabled { cursor: wait; opacity: .62; }
 /* Scene files: a locally made scene plays in place of the built-in picture. */
 .local-scene { inset: 0; position: absolute; z-index: -3; }
 .local-scene canvas { display: block; height: 100%; image-rendering: pixelated; width: 100%; }
+/* A scene file is silent, so sound is not offered over it. If a built-in vibe is already playing, its controls stay. */
+.has-local-scene .sound-card:has(#enable-sound:not([hidden])) { display: none; }
 .has-local-scene .scene-image, .has-local-scene .scene-wash, .has-local-scene .ambient-orb, .has-local-scene .scene-copy { display: none; }
 .vibe-disabled .local-scene, .vibe-disabled .scene-file { display: none; }
 .scene-file { bottom: 14px; display: flex; gap: 8px; left: 16px; opacity: .55; position: absolute; transition: opacity .2s; }

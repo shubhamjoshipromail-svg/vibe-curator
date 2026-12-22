@@ -26,6 +26,7 @@ question or instruction at a time.
 1. `get_guide` once. It lists the looks, dither modes, palettes, built-in
    effects, every field's allowed range, and the contract for writing effects.
 2. `create_scene` with an absolute path to an image, a video, or a `.vibe.json`,
+   (an iPhone's HEIC photo is converted on a Mac; elsewhere convert it first),
    or with `builtin` (`living-koi`, `drifting-cloud`, `blooming-flower`) for an
    animated scene that needs no file. Optionally pass a `look` id.
    When the person describes something to see rather than giving a file ("koi
@@ -42,9 +43,11 @@ Do not describe a result you have not looked at.
 ## Getting good pictures
 
 - **Dark source, sparse result.** Dithering here preserves light exactly, so a
-  dark picture in two colours comes out mostly dark. Raise `tone.brightness`
-  (0.3 to 0.7 is typical) before touching anything else. Brightness is applied
-  before contrast.
+  dark picture in a few colours comes out mostly dark. Passing a `look` to
+  `create_scene` measures a photo and lifts a dark one for you. If you set the
+  palette yourself, or it is still too dark, raise `tone.brightness` (0.3 to
+  0.7 is typical) before touching anything else. Brightness is applied before
+  contrast.
 - **Pixel size is `dither.grid`**: pixels across. 160 to 240 reads as chunky
   retro, 320 to 480 as fine. Below 120 most detail is gone.
 - **Modes.** `bayer4`/`bayer8`: crisp ordered pattern, the classic look.
@@ -55,7 +58,8 @@ Do not describe a result you have not looked at.
 - **Colour.** `{"kind":"auto","count":N}` picks N colours from the picture
   itself and usually looks best for colour work. Presets give a fixed mood.
   A custom palette is 2 to 16 hex colours.
-- **Movement.** `motion.kind` `drift` or `flow` moves a still gently;
+- **Movement.** A new photo starts with a gentle `drift`. `motion.kind` `flow`
+  bends it like water, `none` stops it;
   `dither.animate` makes the grain itself shimmer. Keep `motion.amount` small
   (0.02 to 0.06).
 
@@ -172,7 +176,7 @@ plays the scene anywhere, offline), `scene` (`.vibe.json`).
 
 A `.vibe.json` can be reopened with `create_scene`, dropped on the playground,
 or played on the New Tab page of the Vibe Curator Chrome extension with its
-"Use a scene file" button. Offer that when someone wants it as a wallpaper.
+"Use a scene file" button. `use_as_new_tab` does that in one step; prefer it.
 
 ## If the tab is not there
 

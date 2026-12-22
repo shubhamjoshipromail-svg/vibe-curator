@@ -32,6 +32,10 @@ function look(id: string, label: string, help: string, dither: Partial<Scene['di
 
 const MOSAIC_COLUMNS = BUILTIN_EFFECTS.find((e) => e.name === 'text mosaic')!.params[0].value;
 
+/** The tone the text look needs. It arrives with the look and leaves with it. */
+const TEXT_TONE = { brightness: 0.15, contrast: 0.3 };
+export const isLookTone = (tone: Scene['tone']): boolean => tone?.brightness === TEXT_TONE.brightness && tone.contrast === TEXT_TONE.contrast;
+
 export const LOOKS: Look[] = [
   look('bayer-1bit', '1-bit Bayer', 'Black and white in a crisp ordered pattern.', { mode: 'bayer4', grid: 320 }, { kind: 'preset', name: 'mono' }),
   look('blue-mono', 'Blue noise', 'Black and white grain with no visible pattern.', { mode: 'blue-noise', grid: 480 }, { kind: 'preset', name: 'mono' }),
@@ -43,7 +47,7 @@ export const LOOKS: Look[] = [
   look('cinematic', 'Cinematic image', 'Fine grain and sixteen of the picture\'s own colours. Best general starting point.', { mode: 'blue-noise', grid: 720, strength: 0.85 }, { kind: 'auto', count: 16 }),
   look('neon', 'Neon glow', 'Bright luminous edges on a dark background.', { mode: 'bayer8', grid: 480 }, { kind: 'custom', colors: ['#05030f', '#2b0a57', '#ff2bd6', '#19e3ff', '#f7ff8a'] }, { effect: 'neon edges' }),
   look('print-colour', 'Printed dots', 'A graphic print made from visible ink-like dots, in colour.', { mode: 'halftone', grid: 720, cell: 7, angle: 30 }, { kind: 'auto', count: 6 }),
-  look('text', 'Text mosaic', 'The picture rebuilt from characters.', { mode: 'none', grid: MOSAIC_COLUMNS * 12 }, { kind: 'custom', colors: ['#020403', '#2bff88'] }, { effect: 'text mosaic', tone: { brightness: 0.35, contrast: 0.15 } }),
+  look('text', 'Text mosaic', 'The picture rebuilt from characters.', { mode: 'none', grid: MOSAIC_COLUMNS * 12 }, { kind: 'custom', colors: ['#020403', '#0c4a29', '#169a55', '#2bff88', '#d2ffe6'] }, { effect: 'text mosaic', tone: TEXT_TONE }),
 ];
 
 /** Which look a scene is wearing right now, or '' when it has been changed by hand since. */

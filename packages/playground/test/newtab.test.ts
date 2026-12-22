@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { defaultScene, type SceneBundle } from '@vibe-curator/engine';
-import { EXTENSION_ID, extensionId, sendToNewTab } from '../src/newtab';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { EXTENSION_ID, LOCAL_BUILD_ID, extensionId, extensionIds, sendToNewTab } from '../src/newtab';
 
 const bundle = (): SceneBundle => ({
   version: 1,
@@ -41,5 +43,23 @@ describe('handing a scene to the new tab extension', () => {
     expect(extensionId({ getItem: () => null })).toBe(EXTENSION_ID);
     expect(extensionId({ getItem: () => 'abcdefghijklmnopabcdefghijklmnop' })).toBe('abcdefghijklmnopabcdefghijklmnop');
     expect(extensionId({ getItem: () => 'not an id; drop table' })).toBe(EXTENSION_ID);
+  });
+
+  it('knows the id of a build loaded from this repository, so nobody has to copy it', () => {
+    const manifest = JSON.parse(readFileSync(new URL('../../../chrome-extension/public/manifest.json', import.meta.url), 'utf8')) as { key: string };
+    const hex = createHash('sha256').update(Buffer.from(manifest.key, 'base64')).digest('hex').slice(0, 32);
+    expect([...hex].map((h) => String.fromCharCode(97 + parseInt(h, 16))).join('')).toBe(LOCAL_BUILD_ID);
+    expect(extensionIds({ getItem: () => null })).toEqual([EXTENSION_ID, LOCAL_BUILD_ID]);
+    expect(extensionIds({ getItem: () => 'abcdefghijklmnopabcdefghijklmnop' })[0]).toBe('abcdefghijklmnopabcdefghijklmnop');
+  });
+
+  it('tries the store extension, then the local build, and stops at the first that takes the scene', async () => {
+    const tried: string[] = [];
+    const local = await sendToNewTab(bundle(), async (id) => { tried.push(id); if (id === EXTENSION_ID) return { ok: false, error: { code: 'rejected_external_request' } }; return { ok: true }; });
+    expect(local).toEqual({ ok: true });
+    expect(tried).toEqual([EXTENSION_ID, LOCAL_BUILD_ID]);
+    tried.length = 0;
+    await sendToNewTab(bundle(), async (id) => { tried.push(id); return { ok: true }; });
+    expect(tried).toEqual([EXTENSION_ID]);
   });
 });

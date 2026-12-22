@@ -38,8 +38,9 @@ To restore Chrome's default New Tab, disable or remove Vibe Curator at `chrome:/
 The New Tab page can play a scene file (`.vibe.json`) made with the
 [playground or agent plugin](../README.md). Open a new tab, choose **Use a
 scene file** in the bottom-left corner (or drop the file on the page), and it
-replaces the built-in picture. **Back to built-in scenes** removes it. Sound
-controls keep working as before.
+replaces the built-in picture. **Back to built-in scenes** removes it. A scene
+file is silent in a new tab, so sound is not offered over it unless a built-in
+vibe is already playing.
 
 The file is checked, stored in this extension's own storage on this device, and
 drawn by the bundled renderer. It is never sent anywhere. New looks and effects
@@ -56,10 +57,12 @@ check as a file you pick. It never touches the preset or the sound.
 
 An agent does the same from the chat with the `use_as_new_tab` tool.
 
-The studio talks to the store extension by its id. An unpacked build has an
-id of its own: copy it from the extension's card on `chrome://extensions` and
-give it to the agent (`use_as_new_tab extension_id=<that id>`), which
-remembers it for the button too.
+The studio looks for the store extension first, then for a copy loaded from
+this repository, so there is no id to copy. The repository copy always has the
+id `efpihgaplhabcjgienedleiljpkgoplj`, because `public/manifest.json` carries a
+public `key`. `npm run package` removes that key from the store zip, which
+keeps the store's own id. If you change the key, `use_as_new_tab
+extension_id=<the new id>` tells the studio, which remembers it.
 
 ## Connect the website
 
@@ -71,7 +74,7 @@ VITE_CHROME_EXTENSION_ID=niamjnjkmfnlpcejieffodipboacfdnm
 
 Rebuild the website. Its **Set as Chrome Vibe** action sends a versioned request and displays success only after the extension validates the preset, updates active audio when needed, commits `chrome.storage.local`, and returns a matching acknowledgement.
 
-Unpacked IDs are suitable for local testing but may differ across machines or paths.
+A copy loaded from this repository has the fixed id given above.
 
 The stable production item URL is used by the website's Chrome button. It serves the latest approved version without requiring a website link change for every extension update.
 

@@ -1,7 +1,8 @@
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { zipSync } from 'fflate';
+import { strToU8, zipSync } from 'fflate';
+import { storeManifest } from './store-manifest.mjs';
 
 const extensionRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const distribution = join(extensionRoot, 'dist');
@@ -17,6 +18,7 @@ async function collect(directory) {
 }
 
 await collect(distribution);
+entries['manifest.json'][0] = strToU8(storeManifest(await readFile(join(distribution, 'manifest.json'), 'utf8')));
 const artifacts = join(extensionRoot, 'artifacts');
 await mkdir(artifacts, { recursive: true });
 const output = join(artifacts, `vibe-curator-chrome-${manifest.version}.zip`);

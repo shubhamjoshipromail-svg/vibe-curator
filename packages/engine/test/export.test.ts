@@ -45,3 +45,10 @@ it('merges a patch into a scene without touching what the patch leaves out', () 
   expect(out.palette).toEqual({ kind: 'auto', count: 4 });
   expect(s.dither.mode).toBe('bayer4');
 });
+
+it('a patch can change how a scene moves or sounds by kind alone', () => {
+  const s = { ...defaultScene({ kind: 'image', ref: 'x' }), audio: { ambience: { kind: 'none', gain: 0.4 } } };
+  const out = mergePatch(s, { motion: { kind: 'flow' }, audio: { ambience: { kind: 'rain' } } }) as typeof s;
+  expect(out.motion).toEqual({ ...s.motion, kind: 'flow' });
+  expect(out.audio.ambience).toEqual({ kind: 'rain', gain: 0.4 });
+});

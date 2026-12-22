@@ -100,9 +100,10 @@ screenshot after every change.
 node ~/vibe-curator/packages/plugin/bin/vibe-curator.mjs call use_as_new_tab
 ```
 
-If the extension is not in their browser, the answer is the exact steps:
-you build it, they load it in Chrome (three clicks) and paste you its ID, you
-call again. Give them one step at a time and wait for each.
+If the extension is not in their browser, the answer is the exact steps: they
+add it from the Chrome Web Store (one click), or you build it here and they
+load the folder in Chrome (three clicks). Then call again; there is no ID to
+copy. Give them one step at a time and wait for each. A new tab is silent.
 
 **Their desktop.** Save a page that plays by itself, then open it in its own
 window with no browser bars:
@@ -144,10 +145,30 @@ so next time they only have to ask:
 ## A picture or clip
 
 `create_scene path=/absolute/path/photo.jpg look=dusk` turns their own image
-or video into a living, dithered scene. `update_scene` changes anything about
-it, `add_effect` adds a shader you write, and living effects put rain or a
-swaying flame on part of a still. The guide has every field and its range.
-The same screenshot rule applies: look before you describe.
+or video into a living, dithered scene. JPEG, PNG, WebP, GIF, AVIF, SVG, MP4,
+WebM and MOV work; an iPhone's HEIC photo is converted for you on a Mac, and
+elsewhere you convert it to JPEG first.
+
+A photo starts with a gentle drift. That is the beginning, not the result.
+Take a screenshot, see what is in it, and bring those things to life:
+
+1. Try two or three looks and keep the one that suits it. `cinematic` keeps
+   the photo's colours, `dusk` and `moss` recolour it, `bayer-1bit` and
+   `atkinson` are black and white, `neon` traces its outlines, `text` rebuilds
+   it from characters. A dark photo is lifted for you in the looks with a few
+   fixed colours; `tone.brightness` changes that.
+2. Put living effects where they belong: `rain` over a sky or a window, `fire`
+   on a real flame, `light-flicker` on a lamp. Each takes a `region` you read
+   off the screenshot.
+
+   ```bash
+   node ~/vibe-curator/packages/plugin/bin/vibe-curator.mjs call update_scene \
+     --json '{"patch":{"living":[{"kind":"fire","enabled":true,"region":{"x":0.44,"y":0.55,"width":0.12,"height":0.25},"intensity":0.8,"speed":1}]}}'
+   ```
+3. Write a shader for what only this photo needs, with `add_effect`: ripples
+   on its lake, stars in its sky, fog in its valley.
+
+Then sections 4 to 6 apply as they are. Look before you describe.
 
 ## Rules
 

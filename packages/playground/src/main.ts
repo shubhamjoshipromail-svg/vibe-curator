@@ -1,7 +1,7 @@
 import {
   AMBIENCE_KINDS, BUILTIN_EFFECTS, DEFAULT_AUDIO, DEFAULT_FEEL, DITHER_MODES, EFFECT_CONTRACT, SCENE_CONTRACT, FEEL_KEYS, FRAME_RATE, LIVING_KINDS,
   PRESET_PALETTES, PROCEDURAL_SOURCES, TREATMENT_KINDS, buildHtml, createRuntime, defaultScene, loopSeconds, mergePatch,
-  recordVideo, renderGif, runSelfTest, validateScene,
+  recordVideo, renderGif, resolvePalette, runSelfTest, validateScene,
   type DitherMode, type LivingEffect, type Runtime, type Scene, type SceneBundle, type SceneEffect, type Treatment, rgbToHex,
 } from '@vibe-curator/engine';
 import { connectAgent } from './agent';
@@ -12,9 +12,11 @@ import type { GalleryItem } from './gallery';
 import playerSource from './generated/player.txt?raw';
 import { createHome, type HomeActions } from './home';
 import { autoTags, library, newId, uniqueName, type Project } from './library';
-import { LOOKS, lookWorn } from './looks';
+import { LOOKS, isLookTone, lookWorn } from './looks';
 import { buildAgentPrompt } from './prompt';
-import { EXTENSION_URL, extensionId, sendToNewTab } from './newtab';
+import { EXTENSION_URL, extensionIds, sendToNewTab } from './newtab';
+import { bringToLife } from './alive';
+import { liftFor, meanLight, needsLight, probeScene } from './light';
 import { recordClip } from './clip';
 import { applyEdits, findColours, findNumbers, setColour, setNumber } from './knobs';
 import {
@@ -165,6 +167,18 @@ function studio() {
     return false;
   }
 
+  /** Put a look on, giving a dark picture the light a two-colour look needs, and taking it back for any other look. */
+  let lift: Scene['tone'] | null = null;
+  function wear(look: (typeof LOOKS)[number], on: Scene): Scene {
+    const lifted = isLookTone(on.tone) || (lift && JSON.stringify(on.tone) === JSON.stringify(lift));
+    const next = look.apply(lifted ? { ...on, tone: { brightness: 0, contrast: 0 } } : on);
+    lift = null;
+    if (!needsLight(next) || !runtime.setScene(probeScene(next)).ok) return next;
+    runtime.render(performance.now() / 1000);
+    lift = liftFor(meanLight(runtime.renderer.readGrid()), resolvePalette(next.palette).length);
+    return lift ? { ...next, tone: { ...lift } } : next;
+  }
+
   function change(mutate: (draft: Scene) => void, rebuild = false) {
     const draft = structuredClone(scene);
     mutate(draft);
@@ -195,7 +209,7 @@ function studio() {
     const looks = el('div', { class: 'looks' }, LOOKS.map((look) => {
       const b = button(look.label, () => {
         activeLook = look.id;
-        if (apply(look.apply(scene))) paletteChoice = choiceOf(scene.palette);
+        if (apply(wear(look, scene))) paletteChoice = choiceOf(scene.palette);
         buildPanel();
       }, look.id === activeLook ? 'look active' : 'look');
       b.title = look.help;
@@ -638,8 +652,10 @@ function studio() {
       runtime.setMedia(loaded.element);
       fresh(baseName(fileName));
       // A new picture keeps the look you were working with, but not treatments drawn for the last one.
-      const kept = withBuiltins({ ...defaultScene({ kind, ref: ref ?? fileName }), dither: scene.dither, palette: scene.palette, effects: scene.effects, tone: scene.tone });
-      const next = look ? look.apply(kept) : kept;
+      const kept = withBuiltins({ ...bringToLife(defaultScene({ kind, ref: ref ?? fileName })), dither: scene.dither, palette: scene.palette, effects: scene.effects });
+      // Tone belongs to the picture before it, so the look is put on afresh for this one's own light.
+      const worn = look ?? LOOKS.find((l) => l.id === activeLook && l.id === lookWorn(scene));
+      const next = worn ? wear(worn, kept) : kept;
       if (look) activeLook = look.id;
       const ok = apply(next);
       shown();
@@ -812,7 +828,7 @@ function studio() {
     async useAsNewTab(id) {
       if (!hasSource) return { ok: false, reason: 'refused', message: 'There is no scene open yet.' };
       if (id && /^[a-p]{32}$/.test(id)) { try { localStorage.setItem('vibe.extensionId', id); } catch { /* used for this call only */ } }
-      return sendToNewTab(await currentBundle(), undefined, id && /^[a-p]{32}$/.test(id) ? id : extensionId());
+      return sendToNewTab(await currentBundle(), undefined, extensionIds(typeof localStorage === 'undefined' ? undefined : localStorage));
     },
 
     editGenerated(edits) {

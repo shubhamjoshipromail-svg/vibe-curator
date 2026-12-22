@@ -30,7 +30,8 @@ vec4 effect(vec2 uv, vec4 src) {
   if (g > 0.62) { n = 13199452; }
   if (g > 0.78) { n = 11512810; }
   vec3 ink = mix(vec3(1.0), c / max(0.08, max(c.r, max(c.g, c.b))), uP2);
-  vec3 text = ink * glyphBit(n, inCell);
+  // The letters carry light as well as shape, or a photo turns into one flat wall of type.
+  vec3 text = ink * glyphBit(n, inCell) * mix(1.0, 0.18 + 0.95 * smoothstep(0.05, 0.85, g), uP3);
   return vec4(mix(src.rgb, text, uIntensity), src.a);
 }`;
 
@@ -40,7 +41,14 @@ vec4 effect(vec2 uv, vec4 src) {
   vec2 d = uP1 / uResolution;
   float gx = lum(uv + vec2(d.x, 0.0)) - lum(uv - vec2(d.x, 0.0));
   float gy = lum(uv + vec2(0.0, d.y)) - lum(uv - vec2(0.0, d.y));
-  float edge = smoothstep(0.02, 0.22, length(vec2(gx, gy)) * uP0);
+  // Fine texture (stone, grass, hair) is edges everywhere. Compare each edge with how busy its
+  // surroundings are, so outlines glow and texture stays dark.
+  float busy = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.7854;
+    busy += abs(lum(uv + vec2(cos(a), sin(a)) * d * 5.0) - lum(uv + vec2(cos(a), sin(a)) * d * 7.0));
+  }
+  float edge = smoothstep(0.04, 0.34, (length(vec2(gx, gy)) - busy * 0.16) * uP0);
   float pulse = 0.85 + 0.15 * sin(uTime * 1.3 + uv.y * 6.0) + audio(1) * 0.6;
   vec3 hue = src.rgb / max(0.12, max(src.r, max(src.g, src.b)));
   vec3 neon = hue * edge * pulse * 1.6 + src.rgb * uP2;
@@ -64,6 +72,7 @@ export const EXTRA_EFFECTS: SceneEffect[] = [
     { label: 'Columns', min: 40, max: 120, value: 80 },
     { label: 'Lift shadows', min: 0, max: 1, value: 0.5 },
     { label: 'Colour', min: 0, max: 1, value: 0 },
+    { label: 'Light in the letters', min: 0, max: 1, value: 1 },
   ] },
   { name: 'neon edges', glsl: NEON_EDGES, intensity: 1, enabled: false, params: [
     { label: 'Sensitivity', min: 0.5, max: 8, value: 3 },

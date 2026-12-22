@@ -63,8 +63,8 @@ Nothing needs an account or a server of ours, and nothing is uploaded.
 3. **You say where it goes.**
    - **New tab:** the agent hands it to the
      [Vibe Curator Chrome extension](https://chromewebstore.google.com/detail/vibe-curator/niamjnjkmfnlpcejieffodipboacfdnm).
-     If you do not have version 0.2.0 yet, it builds the extension and walks
-     you through three clicks to load it.
+     If it is not in your browser yet, the agent walks you through adding it:
+     one click in the store, or three to load the copy in this repository.
    - **Desktop:** one self-contained page, opened full screen in its own
      window. It works offline.
    - **A clip to post:** twelve seconds made for a feed. Your sentence types
