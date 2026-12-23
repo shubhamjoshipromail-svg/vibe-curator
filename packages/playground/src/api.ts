@@ -11,6 +11,8 @@ export interface PageApi {
   patchScene(patch: unknown): SceneResult;
   addEffect(effect: unknown): SceneResult;
   screenshot(): Promise<Blob>;
+  /** Four moments of the open scene in one picture, and what was measured about them. */
+  frames(): Promise<{ mime: string; base64: string; notes: string }>;
   exportAs(format: string, options?: { seconds?: number; fps?: number; scale?: number; caption?: string }): Promise<Blob>;
   describe(): unknown;
   /** Start from one of the built-in animated scenes. */

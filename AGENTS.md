@@ -89,6 +89,14 @@ readable by that user only. The command line has its own door on the server
 (`/cli/call`) and its own token; the page's token must not open it. When you
 add or change a tool, check `START.md` still tells the truth.
 
+**Time is part of the product.** Each call an agent makes costs several
+seconds of its thinking, far more than the work itself. So a tool that changes
+the scene sends back `frames` (four moments in one picture, and what was
+measured), the set-up fetches only `packages/plugin` (2 MB; the whole
+repository is 150), and `create_generated_scene` takes the palette with the
+first draft. Before adding a step to `START.md`, see if an existing answer can
+carry it. Never save time by dropping a look at the result.
+
 **The page has one pitch.** Describe a scene, your own AI draws it, it becomes
 your new tab. The home page leads with that, and a scene drawn by code shows
 four panels (its own controls, look, sound, use it) with everything else under
@@ -242,15 +250,30 @@ The extension bundles the engine at build time by importing
 `../../packages/engine/src/...`. Engine changes reach extension users only
 when a new extension version is built and published.
 
+**The released extension does not change, and nothing here may break it.**
+People install it once and it can take the store days to approve another, so
+the studio fits scenes to the extension, never the other way round.
+`packages/plugin/extension` is the released build itself, byte for byte what
+is in the store apart from `key`; agents have people load it from there, so
+nobody builds it. `forNewTab` in the playground's `newtab.ts` turns anything
+the released player does not know (a newer dither mode, palette, treatment)
+into its nearest equal on the way to the new tab. `published-extension.test.ts`
+hands every look, gallery scene, mode and built-in effect to that released
+build and fails if it would refuse one, or if shaders gain a helper it lacks.
+When it fails, change `forNewTab` or the scene. Never edit
+`packages/plugin/extension` by hand, and do not run `npm run release` in
+`chrome-extension` to make the test pass: that is for a new version the owner
+has decided to publish, and it refuses to replace a released one.
+
 **What needs a store release and what does not.** New looks, palettes used in
 scenes, agent-written effects and whole new scenes are data inside a scene
 file: people load them with no release. A release is needed only when the
 player itself changes: a new dither mode, a new scene field, a change to the
-effect harness, or anything in the extension's own pages. If you add a scene
-field, older published extensions will refuse files that use it, so say so in
-the pull request.
+effect harness, or anything in the extension's own pages. An extension
+ignores a scene field it does not know, and refuses a value it does not know,
+so give every new value a line in `forNewTab`.
 
-**Try it locally.** `npm ci && npm run build` in `chrome-extension`, then
+**Try a change to it locally.** `npm ci && npm run build` in `chrome-extension`, then
 `chrome://extensions` → Developer mode → Load unpacked → the `dist` folder.
 The `key` in `public/manifest.json` gives that copy a fixed id, which the
 studio knows (`LOCAL_BUILD_ID` in `newtab.ts`), so nobody copies an id. The

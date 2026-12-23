@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyOeWPWtvhBTck1XiawdV6hvLk7Mqb6yt8CbUT+5fdbXxVzwBL2u1sM0HUuVPm0DQNJGzMsq5A1H/smJEI0BbNH26Qom/R1MouGm2bz9DIUmRCmrPFi0Ipqf85T/cpVBKqkY55k6QbbBmgc0SxsThI7w5T1qqrD+JlN6o8p+XtHun3Bb6YDcWVEtQIWuZDsAYdlYANzW4c9cOhyh4u2i3wRQyV+jpM3rWPeu2+cpChJWP+OvwufYrN+DMikKY0u+7RuORFY4RgAyyGPml7Ioebj1ADxSSKI1wSeGPrPSWLKyzin1j8tIcf1h9oAbun2jd/oFQOfL3xYxBl3uM1mvz/wIDAQAB",
+  "name": "Vibe Curator",
+  "version": "0.2.0",
+  "minimum_chrome_version": "116",
+  "description": "A calm visual and sound scene for new tabs and, when enabled, Google Search.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "permissions": ["storage", "offscreen", "scripting"],
+  "optional_host_permissions": ["https://www.google.com/*"],
+  "background": { "service_worker": "service_worker.js", "type": "module" },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Vibe Curator",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+  "chrome_url_overrides": { "newtab": "newtab.html" },
+  "externally_connectable": {
+    "matches": ["https://vibe-curator-production.up.railway.app/*", "http://localhost/*", "http://127.0.0.1/*"],
+    "accepts_tls_channel_id": false
+  },
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://vibe-curator-production.up.railway.app; media-src 'self' data: https://vibe-curator-production.up.railway.app; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+  }
+}

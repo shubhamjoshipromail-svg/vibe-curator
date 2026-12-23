@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Vibe Curator</title>
+    <script type="module" crossorigin src="/popup.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/modulepreload-polyfill-P2Xu9kJm.js">
+    <link rel="modulepreload" crossorigin href="/assets/core-CO5K--Oc.js">
+    <link rel="modulepreload" crossorigin href="/assets/client-BDfZzUiI.js">
+    <link rel="stylesheet" crossorigin href="/assets/client-Db8N5eOj.css">
+  </head>
+  <body class="popup-page">
+    <main class="popup-shell">
+      <header class="popup-brand"><span class="brand-mark">V</span><span>Vibe Curator</span></header>
+      <section class="feature-controls" aria-label="Vibe controls">
+        <label class="toggle-row" for="vibe-enabled"><span><strong>Vibe</strong><small>Visuals and sound</small></span><input id="vibe-enabled" type="checkbox" role="switch" checked></label>
+        <label class="toggle-row" for="google-search"><span><strong>Google Search</strong><small>Show the vibe behind results</small></span><input id="google-search" type="checkbox" role="switch"></label>
+      </section>
+      <div class="popup-scene">
+        <span>Current scene</span>
+        <strong id="scene-name">Signal Drift</strong>
+        <small id="scene-style">procedural</small>
+      </div>
+      <button class="primary wide" id="enable-sound">Enable sound</button>
+      <button class="primary wide" id="toggle-play" hidden>Play</button>
+      <label class="volume-row" for="volume"><span>Overall volume</span><output id="volume-output">80%</output></label>
+      <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8">
+      <a class="customize-link" id="customize" target="_blank" rel="noreferrer">Customize visuals &amp; audio in Labs</a>
+      <p class="status popup-status" id="status" role="status"></p>
+    </main>
+  </body>
+</html>

@@ -27,14 +27,14 @@ const FORMATS = ['png', 'gif', 'video', 'clip', 'html', 'scene'];
 export const FIRST_CONVERSATION = [
   'Vibe Curator: the person describes a scene, you draw it as code, it plays live in a browser tab on their machine, and it can become their new tab. Lead them through it in the chat; they should never have to read documentation.',
   '1. Ask what they want to see, in one question. Offer two or three ideas if they have none. If they gave a picture or clip instead, use create_scene.',
-  '2. Call get_guide and follow its rules for a generated scene. Write the scene with create_generated_scene.',
-  '3. Take a screenshot and look at it, then another a few seconds later. Check movement direction, reflections, that the frame is full and that the subject stays in view. Fix what is wrong by sending the same name again. Do this at least twice before you show it.',
-  '4. Tell them it is playing in the tab, in one or two sentences, and ask what to change. Apply a change to the picture with edit_generated_scene, which replaces only the lines involved (never rewrite the whole scene for a small change), and a change to the look, colours or sound with update_scene.',
+  '2. Call get_guide (topic scene, or picture) once and follow its rules. Write the scene with create_generated_scene, with its palette in the same call. It is on their screen at once, so tell them they can watch it take shape.',
+  '3. Every tool that changes the scene sends back one picture with four moments of it, so do not take a screenshot after each change. Check movement direction, reflections, that the frame is full and that the subject stays in view. List everything wrong, then fix all of it in one edit_generated_scene call. Repeat until you find nothing; do not polish what is already right.',
+  '4. Tell them it is ready, in one or two sentences, and ask what to change. Apply a change to the picture with edit_generated_scene, which replaces only the lines involved (never rewrite the whole scene for a small change), and a change to the look, colours or sound with update_scene.',
   '5. Ask where it should live, then do it: use_as_new_tab for the Chrome new tab; export_scene html and open it in an app window for the desktop; export_scene clip for a short video made for posting (pass the sentence they gave you as `caption`), or gif for a loop. Guide any step only they can do (installing the extension) one instruction at a time.',
   'Never describe a result you have not looked at. Nothing is uploaded and no key is needed; do not ask for one.',
 ].join('\n');
 
-const NO_EXTENSION = (repo) => [
+const NO_EXTENSION = (folder) => [
   'The Vibe Curator extension did not answer, so the new tab is unchanged. It has to be version 0.2.0 or newer, in Chrome, in the same profile as the preview tab. Guide the person through it, one step at a time:',
   '',
   'First look yourself: fetch the store page below and read its version. While it is older than 0.2.0, skip A and go straight to B.',
@@ -43,12 +43,11 @@ const NO_EXTENSION = (repo) => [
   '   https://chromewebstore.google.com/detail/vibe-curator/niamjnjkmfnlpcejieffodipboacfdnm',
   '   and press "Add to Chrome". Then call use_as_new_tab again. If it still does not answer, the version on the Vibe Curator card at chrome://extensions is probably older than 0.2.0: use B.',
   '',
-  'B. From this repository (once):',
-  `   1. You run: npm ci && npm run build   in ${repo}/chrome-extension`,
-  '   2. If the store version is installed, they switch it off at chrome://extensions, so only one extension owns the new tab.',
-  '   3. There, they switch on Developer mode (top right), press "Load unpacked", and choose the folder',
-  `      ${repo}/chrome-extension/dist`,
-  '   4. You call use_as_new_tab again. The studio finds this build by itself; no id is needed.',
+  'B. The same extension from this folder (once; nothing to build):',
+  '   1. If the store version is installed, they switch it off at chrome://extensions, so only one extension owns the new tab.',
+  '   2. There, they switch on Developer mode (top right), press "Load unpacked", and choose the folder',
+  `      ${folder}`,
+  '   3. You call use_as_new_tab again. The studio finds it by itself; no id is needed.',
   '',
   'If they have the extension but it still does not answer: export_scene with format "scene", then they open a new tab, press "Use a scene file" and pick that file.',
   'If the preview tab is not in Chrome, open its address in Chrome first. The first new tab may show a Chrome notice asking whether to keep the change: they press "Keep it".',
@@ -73,7 +72,8 @@ export const TOOLS = [
     inputSchema: obj({
       name: { type: 'string', description: 'Short title, e.g. "Koi pond".' }, glsl: { type: 'string', description: 'vec4 scene(vec2 uv) and any helpers.' },
       params: { type: 'array', description: 'Up to 4 sliders, read in the code as uP0..uP3.', items: obj({ label: { type: 'string' }, min: { type: 'number' }, max: { type: 'number' }, value: { type: 'number' } }, ['label', 'min', 'max', 'value']) },
-      look: { type: 'string', description: 'Optional starting look id from get_guide. Defaults to cinematic (fine grain, the scene\'s own colours). Giving a look starts afresh instead of refining.' } }, ['name', 'glsl']) },
+      look: { type: 'string', description: 'Optional starting look id from get_guide. Defaults to cinematic (fine grain, the scene\'s own colours). Giving a look starts afresh instead of refining.' },
+      palette: { type: 'array', items: { type: 'string' }, description: 'The 8 to 16 hex colours the picture is reduced to, darks to lights plus each accent (every lamp, sail or flower that must stay vivid). Give it with the first draft.' } }, ['name', 'glsl']) },
   { name: 'edit_generated_scene',
     description: 'Change the open generated scene a little without rewriting it: replace pieces of its code. Use this for every follow-up ("smaller glows", "warmer lights", "slower water"); resend the whole scene only for a different picture. Read the code first with get_scene (generator.glsl). Each `find` must be copied exactly and match one place only. The result is compiled first; if an edit does not fit or does not compile, nothing changes and you are told why. Sliders, look, colours and sound are kept.',
     inputSchema: obj({ edits: { type: 'array', description: 'Replacements, applied in order.', items: obj({ find: { type: 'string', description: 'Text exactly as it is in the code, long enough to appear once.' }, replace: { type: 'string' } }, ['find', 'replace']) } }, ['edits']) },
@@ -90,7 +90,7 @@ export const TOOLS = [
   { name: 'set_music',
     description: 'Attach a music file from this machine to the scene (mp3, wav, ogg, m4a, aac, flac, opus), or leave `path` out to remove the music. Volumes and the synthesised ambience are scene fields: see `audio` in get_guide. Sound plays only after the person presses Start sound in the tab; you cannot start it for them.',
     inputSchema: obj({ path: { type: 'string', description: 'Absolute path to the audio file. Omit to remove the music.' } }) },
-  { name: 'screenshot', description: 'Return a PNG of the scene as it looks right now. Look at it after every change: it is how you know whether the result is what was asked for.', inputSchema: obj({}) },
+  { name: 'screenshot', description: 'Return a PNG of the scene as it looks right now. The tools that change a scene already send a picture back, so this is for a closer look or for later. `frames` gives four moments in one picture instead.', inputSchema: obj({ frames: { type: 'boolean', description: 'Four moments, up to a minute apart, in one picture.' } }) },
   { name: 'export_scene',
     description: 'Save the scene to a file. Formats: png (still), gif (loop), video (loop, WebM or MP4 depending on the browser; takes as long as the clip), html (one self-contained page that plays the scene), scene (.vibe.json, reopenable with create_scene and usable in the playground), clip (a 12-second MP4 or WebM made for posting, tall or near square to fit the scene: `caption` types on, the scene plays, the look flips through three dithers; takes 12 seconds).',
     inputSchema: obj({ format: { type: 'string', enum: FORMATS }, path: { type: 'string', description: 'Where to save. The right ending is added. Defaults to the current folder.' },
@@ -112,7 +112,7 @@ export const TOOLS = [
   { name: 'use_as_new_tab',
     description: 'Make the open scene the person\'s Chrome new tab, by handing it to the Vibe Curator extension in the same browser as the preview tab. Nothing leaves the machine. If the extension is missing or too old you get the exact steps to guide the person through; follow them one at a time. A new tab is silent: sound is left behind.',
     inputSchema: obj({ extension_id: { type: 'string', description: 'Rarely needed. The store extension and the copy built from this repository are found by themselves. Only for a build with another key: the 32-letter ID on its card at chrome://extensions. Remembered once given.' } }) },
-  { name: 'get_guide', description: 'Return the looks, dither modes, palettes, built-in effects, the allowed range of every scene field, and the contract for writing effects.', inputSchema: obj({}) },
+  { name: 'get_guide', description: 'Return the looks, dither modes, palettes, built-in effects, the allowed range of every scene field, and the contract for writing effects.', inputSchema: obj({ topic: { type: 'string', enum: ['scene', 'picture'], description: '`scene` when you will draw it as code, `picture` when they gave you an image or clip. Leaves out what the other needs.' } }) },
 ];
 
 const text = (t) => ({ content: [{ type: 'text', text: t }] });
@@ -120,14 +120,28 @@ const failure = (t) => ({ content: [{ type: 'text', text: t }], isError: true })
 /** The scene without the code of effects that are off: ten of them would bury everything else. */
 const readable = (scene) => (Array.isArray(scene?.effects)
   ? { ...scene, effects: scene.effects.map((e) => { if (e.enabled) return e; const { glsl, ...rest } = e; return rest; }) } : scene);
+/** What a tool that changed the scene sends back. The code of a generated scene is left out: whoever sent it has it. */
+const changed = (scene) => (scene?.generator ? { ...scene, generator: { ...scene.generator, glsl: '(as you sent it; get_scene returns it)' } } : scene);
 const sceneReply = (r, note) => (r.ok ? text(`${note}\n${JSON.stringify(readable(r.scene), null, 2)}`) : failure(`Nothing was changed. Fix these and try again:\n${r.errors.join('\n')}`));
 
-const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+/** The released extension, ready to load: nothing to build. */
+const EXTENSION = resolve(dirname(fileURLToPath(import.meta.url)), '../extension');
 
-export function createMcp(bridge, { cwd = process.cwd(), repo = REPO, toJpeg = heicToJpeg } = {}) {
+export function createMcp(bridge, { cwd = process.cwd(), extension = EXTENSION, toJpeg = heicToJpeg } = {}) {
+  /** A changed scene together with four moments of it, so looking does not take another call. */
+  const showing = async (r, note) => {
+    if (!r.ok) return sceneReply(r, note);
+    const scene = { ...r, scene: changed(r.scene) };
+    let look = null;
+    try { look = await bridge.send('frames'); } catch { /* the change stands; the agent can still ask for a screenshot */ }
+    if (!look?.base64) return sceneReply(scene, `${note}\nTake a screenshot to check it.`);
+    const reply = sceneReply(scene, `${note}\nThe picture shows it now, 0.4 s, 18 s and 61 s from now (four moments of a clip). Look at it before you say anything about it.\nMeasured: ${look.notes || 'nothing unusual.'}`);
+    reply.content.push({ type: 'image', data: look.base64, mimeType: look.mime });
+    return reply;
+  };
   const tools = {
     async create_scene({ path, builtin, look }) {
-      if (builtin) return sceneReply(await bridge.send('open_builtin', { ref: String(builtin), look }), `Scene created. Preview: ${bridge.url}\nTake a screenshot to see it.`);
+      if (builtin) return showing(await bridge.send('open_builtin', { ref: String(builtin), look }), `Scene created. Preview: ${bridge.url}`);
       if (!path) return failure('Give either `path` (an image, video or .vibe.json file) or `builtin` (living-koi, drifting-cloud or blooming-flower).');
       const kind = kindOfPath(String(path));
       if (!kind) return failure('That file type is not supported. Use an image, a video or a .vibe.json scene file.');
@@ -137,7 +151,7 @@ export function createMcp(bridge, { cwd = process.cwd(), repo = REPO, toJpeg = h
         const { readFileSync } = await import('node:fs');
         let bundle;
         try { bundle = JSON.parse(readFileSync(file, 'utf8')); } catch { return failure('That file is not a Vibe Curator scene file.'); }
-        return sceneReply(await bridge.send('open_bundle', { bundle }), `Scene opened. Preview: ${bridge.url}`);
+        return showing(await bridge.send('open_bundle', { bundle }), `Scene opened. Preview: ${bridge.url}`);
       }
       let shown = file;
       if (HEIC.includes(extname(file).toLowerCase())) {
@@ -145,14 +159,14 @@ export function createMcp(bridge, { cwd = process.cwd(), repo = REPO, toJpeg = h
         if (!shown) return failure('Browsers cannot show HEIC photos and this machine has no converter I can use. Convert it to JPEG first, then give me that file.');
       }
       const r = await bridge.send('load', { fileUrl: bridge.offerFile(shown), kind, name: basename(file), look, ref: file });
-      return sceneReply(r, `Scene created${kind === 'image' ? ', drifting gently' : ''}. Preview: ${bridge.url}\nTake a screenshot to see it.${kind === 'image' ? ' To bring it further to life, add living effects where they belong in the picture (rain in a sky, sway in a flame), or an effect you write.' : ''}`);
+      return showing(r, `Scene created${kind === 'image' ? ', drifting gently' : ''}. Preview: ${bridge.url}${kind === 'image' ? '\nTo bring it further to life, add living effects where they belong in the picture (rain in a sky, sway in a flame), or an effect you write.' : ''}`);
     },
     async get_scene() { return sceneReply(await bridge.send('get_scene'), 'Current scene:'); },
     async update_scene({ patch }) {
       if (typeof patch !== 'object' || patch === null) return failure('Put the fields to change inside "patch", for example {"patch":{"tone":{"brightness":0.3}}}.');
-      return sceneReply(await bridge.send('patch', { patch }), 'Scene updated.');
+      return showing(await bridge.send('patch', { patch }), 'Scene updated.');
     },
-    async add_effect(effect) { return sceneReply(await bridge.send('add_effect', { effect }), `Effect "${effect.name}" added.`); },
+    async add_effect(effect) { return showing(await bridge.send('add_effect', { effect }), `Effect "${effect.name}" added.`); },
     async set_music({ path }) {
       if (!path) { await bridge.send('set_music', {}); return text('Music removed.'); }
       if (!AUDIO.includes(extname(String(path)).toLowerCase())) return failure(`That is not an audio file this can use. Use one of: ${AUDIO.join(', ')}.`);
@@ -161,14 +175,19 @@ export function createMcp(bridge, { cwd = process.cwd(), repo = REPO, toJpeg = h
       const r = await bridge.send('set_music', { fileUrl: bridge.offerFile(file), name: basename(file) });
       return text(`Music set to ${r.music}. It plays once the person presses Start sound in the tab.`);
     },
-    async create_generated_scene({ name, glsl, params, look }) {
+    async create_generated_scene({ name, glsl, params, look, palette }) {
       if (!String(glsl ?? '').trim()) return failure('Give the scene\'s code in `glsl`: one function `vec4 scene(vec2 uv)`.');
-      const r = await bridge.send('create_generated', { generated: { name: String(name ?? 'Generated scene'), glsl: String(glsl), params: Array.isArray(params) ? params : [] }, ...(look ? { look: String(look) } : {}) });
-      return sceneReply(r, `Generated scene is running. Preview: ${bridge.url}\nTake a screenshot now, and another a few seconds later to judge the movement.`);
+      let r = await bridge.send('create_generated', { generated: { name: String(name ?? 'Generated scene'), glsl: String(glsl), params: Array.isArray(params) ? params : [] }, ...(look ? { look: String(look) } : {}) });
+      if (r.ok && Array.isArray(palette)) {
+        const coloured = await bridge.send('patch', { patch: { palette: { kind: 'custom', colors: palette } } });
+        if (!coloured.ok) return showing(r, `Generated scene is running, but its palette was not used: ${coloured.errors.join('; ')} Preview: ${bridge.url}`);
+        r = coloured;
+      }
+      return showing(r, `Generated scene is running. Preview: ${bridge.url}`);
     },
     async edit_generated_scene({ edits }) {
       if (!Array.isArray(edits) || !edits.length) return failure('Give `edits`: a list of {"find":"text copied from the code","replace":"what to put there"}. Read the code with get_scene first.');
-      return sceneReply(await bridge.send('edit_generated', { edits }), 'Edited; the rest of the scene is untouched. Take a screenshot to check it.');
+      return showing(await bridge.send('edit_generated', { edits }), 'Edited; the rest of the scene is untouched.');
     },
     async save_project({ name, copy }) {
       const r = await bridge.send('save_project', { name, copy: Boolean(copy) });
@@ -176,7 +195,11 @@ export function createMcp(bridge, { cwd = process.cwd(), repo = REPO, toJpeg = h
     },
     async list_projects() { return text(JSON.stringify(await bridge.send('list_projects'), null, 2)); },
     async open_project({ id }) { return sceneReply(await bridge.send('open_project', { id: String(id) }), `Project opened. Preview: ${bridge.url}`); },
-    async screenshot() {
+    async screenshot({ frames }) {
+      if (frames) {
+        const f = await bridge.send('frames');
+        return { content: [{ type: 'image', data: f.base64, mimeType: f.mime }, ...(f.notes ? [{ type: 'text', text: f.notes }] : [])] };
+      }
       const shot = await bridge.send('screenshot');
       return { content: [{ type: 'image', data: shot.base64, mimeType: shot.mime }] };
     },
@@ -210,9 +233,15 @@ export function createMcp(bridge, { cwd = process.cwd(), repo = REPO, toJpeg = h
       if (extension_id !== undefined && !/^[a-p]{32}$/.test(String(extension_id))) return failure('extension_id is the 32-letter ID on the extension\'s card at chrome://extensions (letters a to p only). Ask the person to copy it again.');
       const r = await bridge.send('new_tab', extension_id ? { extensionId: String(extension_id) } : {});
       if (r.ok) return text('Done: the scene is their new tab now. Ask them to open a new tab to see it. It is kept on this device and plays without sound.');
-      return failure(r.reason === 'refused' ? `The extension refused the scene: ${r.message}` : NO_EXTENSION(repo));
+      return failure(r.reason === 'refused' ? `The extension refused the scene: ${r.message}` : NO_EXTENSION(extension));
     },
-    async get_guide() { return text(JSON.stringify(await bridge.send('describe'), null, 2)); },
+    async get_guide({ topic }) {
+      const { effectContract, generatedSceneContract, treatments, livingEffects, ...rest } = await bridge.send('describe');
+      const parts = [JSON.stringify(topic === 'scene' ? rest : { ...rest, treatments, livingEffects }, null, 1)];
+      if (topic !== 'picture' && generatedSceneContract) parts.push(`generatedSceneContract\n\n${generatedSceneContract}`);
+      if (topic !== 'scene' && effectContract) parts.push(`effectContract\n\n${effectContract}`);
+      return text(parts.join('\n\n----\n\n'));
+    },
   };
 
   return {

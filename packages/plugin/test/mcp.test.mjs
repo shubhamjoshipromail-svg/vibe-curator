@@ -143,7 +143,7 @@ test('create_generated_scene sends the code to the page and passes back a compil
   const mcp = createMcp(bridge);
   const ok = (await call(mcp, 'create_generated_scene', { name: 'Koi pond', glsl: 'vec4 scene(vec2 uv){ return vec4(1.0); }', params: [{ label: 'Fish', min: 1, max: 9, value: 5 }], look: 'dusk' })).result;
   assert.match(ok.content[0].text, /Generated scene/);
-  assert.deepEqual(sent.at(-1), { type: 'create_generated', generated: { name: 'Koi pond', glsl: 'vec4 scene(vec2 uv){ return vec4(1.0); }', params: [{ label: 'Fish', min: 1, max: 9, value: 5 }] }, look: 'dusk' });
+  assert.deepEqual(sent[0], { type: 'create_generated', generated: { name: 'Koi pond', glsl: 'vec4 scene(vec2 uv){ return vec4(1.0); }', params: [{ label: 'Fish', min: 1, max: 9, value: 5 }] }, look: 'dusk' });
   const broken = fake({ create_generated: { ok: false, errors: ['The scene did not compile:\nERROR: 0:1: nope'] } });
   const bad = (await call(createMcp(broken.bridge), 'create_generated_scene', { name: 'x', glsl: 'nope' })).result;
   assert.equal(bad.isError, true);
@@ -159,7 +159,7 @@ test('use_as_new_tab hands the scene to the extension, and tells the agent how t
   const missing = await call(createMcp(fake({ new_tab: { ok: false, reason: 'unreachable', message: 'did not answer' } }).bridge), 'use_as_new_tab');
   assert.equal(missing.result.isError, true);
   const help = missing.result.content[0].text;
-  for (const needed of [/Chrome/, /chrome:\/\/extensions/, /Load unpacked/, /chrome-extension/, /chromewebstore\.google\.com/, /0\.2\.0/, /export_scene/, /Use a scene file/]) assert.match(help, needed);
+  for (const needed of [/Chrome/, /chrome:\/\/extensions/, /Load unpacked/, /plugin\/extension/, /chromewebstore\.google\.com/, /0\.2\.0/, /export_scene/, /Use a scene file/]) assert.match(help, needed);
   const refused = await call(createMcp(fake({ new_tab: { ok: false, reason: 'refused', message: 'The scene in this file has problems: x' } }).bridge), 'use_as_new_tab');
   assert.match(refused.result.content[0].text, /problems: x/);
   const bad = await call(createMcp(fake().bridge), 'use_as_new_tab', { extension_id: 'nope' });
@@ -219,4 +219,52 @@ test('a reply leaves out the code of effects that are switched off', async () =>
   f.bridge.send = async () => ({ ok: true, scene: { effects: [{ name: 'on', glsl: 'KEEP', enabled: true }, { name: 'off', glsl: 'DROP', enabled: false, params: [] }] } });
   const t = (await call(createMcp(f.bridge), 'get_scene', {})).result.content[0].text;
   assert.match(t, /KEEP/); assert.doesNotMatch(t, /DROP/); assert.match(t, /"off"/);
+});
+
+test('a change comes back with frames of the scene, so nobody has to ask for a screenshot', async () => {
+  const f = fake({ frames: { mime: 'image/jpeg', base64: 'QUJD', notes: 'Nothing visibly moves.' } });
+  const mcp = createMcp(f.bridge);
+  for (const [tool, args] of [['create_generated_scene', { name: 'x', glsl: 'vec4 scene(vec2 uv){return vec4(1.);}' }], ['edit_generated_scene', { edits: [{ find: 'a', replace: 'b' }] }], ['update_scene', { patch: {} }], ['add_effect', { name: 'e', glsl: 'x' }], ['create_scene', { builtin: 'living-koi' }]]) {
+    const c = (await call(mcp, tool, args)).result.content;
+    assert.equal(c[1]?.type, 'image', tool); assert.equal(c[1].data, 'QUJD');
+    assert.match(c[0].text, /Nothing visibly moves/);
+  }
+  const refused = createMcp(fake({ patch: { ok: false, errors: ['no'] } }).bridge);
+  assert.equal((await call(refused, 'update_scene', { patch: {} })).result.content.length, 1);
+  const blind = await call(createMcp(fake({ frames: new Error('lost') }).bridge), 'update_scene', { patch: {} });
+  assert.equal(blind.result.isError, undefined, 'a picture that cannot be taken does not undo the change');
+});
+
+test('screenshot can give several moments at once', async () => {
+  const f = fake({ frames: { mime: 'image/jpeg', base64: 'QUJD', notes: '' } });
+  const r = await call(createMcp(f.bridge), 'screenshot', { frames: true });
+  assert.equal(f.sent[0].type, 'frames'); assert.equal(r.result.content[0].data, 'QUJD');
+});
+
+test('a scene you just wrote is not read back to you, but get_scene has it', async () => {
+  const scene = { version: 1, source: { kind: 'generated' }, generator: { glsl: 'LONG CODE', params: [] } };
+  const mcp = createMcp(fake({ create_generated: { ok: true, scene }, get_scene: { ok: true, scene } }).bridge);
+  assert.doesNotMatch((await call(mcp, 'create_generated_scene', { name: 'x', glsl: 'y' })).result.content[0].text, /LONG CODE/);
+  assert.match((await call(mcp, 'get_scene')).result.content[0].text, /LONG CODE/);
+});
+
+test('the extension ships ready to load, with the id the studio looks for', () => {
+  const m = JSON.parse(readFileSync(new URL('../extension/manifest.json', import.meta.url), 'utf8'));
+  assert.equal(m.version, '0.2.0'); assert.ok(m.key);
+});
+
+test('the first draft can bring its palette, and a bad palette does not lose the scene', async () => {
+  const f = fake();
+  await call(createMcp(f.bridge), 'create_generated_scene', { name: 'x', glsl: 'y', palette: ['#000000', '#ffffff'] });
+  assert.deepEqual(f.sent[1], { type: 'patch', patch: { palette: { kind: 'custom', colors: ['#000000', '#ffffff'] } } });
+  const bad = await call(createMcp(fake({ patch: { ok: false, errors: ['palette.colors is wrong'] } }).bridge), 'create_generated_scene', { name: 'x', glsl: 'y', palette: ['red'] });
+  assert.equal(bad.result.isError, undefined); assert.match(bad.result.content[0].text, /palette\.colors is wrong/);
+});
+
+test('the guide gives only what the job needs, and reads as text', async () => {
+  const mcp = createMcp(fake({ describe: { looks: [], effectContract: 'EFFECT\nRULES', generatedSceneContract: 'SCENE\nRULES' } }).bridge);
+  const guide = async (a) => (await call(mcp, 'get_guide', a)).result.content[0].text;
+  assert.match(await guide({ topic: 'scene' }), /SCENE\nRULES/); assert.doesNotMatch(await guide({ topic: 'scene' }), /EFFECT/);
+  assert.match(await guide({ topic: 'picture' }), /EFFECT\nRULES/); assert.doesNotMatch(await guide({ topic: 'picture' }), /SCENE/);
+  assert.match(await guide({}), /SCENE\nRULES[\s\S]*EFFECT\nRULES/);
 });

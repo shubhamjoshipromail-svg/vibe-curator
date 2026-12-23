@@ -23,7 +23,8 @@ question or instruction at a time.
 
 ## The loop
 
-1. `get_guide` once. It lists the looks, dither modes, palettes, built-in
+1. `get_guide` once (`topic` `scene` or `picture` leaves out what you do not
+   need). It lists the looks, dither modes, palettes, built-in
    effects, every field's allowed range, and the contract for writing effects.
 2. `create_scene` with an absolute path to an image, a video, or a `.vibe.json`,
    (an iPhone's HEIC photo is converted on a Mac; elsewhere convert it first),
@@ -32,9 +33,12 @@ question or instruction at a time.
    When the person describes something to see rather than giving a file ("koi
    in a pond", "a city in the rain"), write it yourself with
    `create_generated_scene`: see "Writing a whole scene" below.
-3. `screenshot`. Look at it. This is the only way to know what the person sees.
-4. Change it with `update_scene` (a partial scene: only the fields to change)
-   or `add_effect` (a shader you write). Then `screenshot` again.
+3. Look at the picture that comes back: four moments, up to a minute apart, and
+   what was measured. Every tool that changes the scene sends one, so a separate
+   `screenshot` is rarely needed.
+4. List what is wrong, then change it all in as few calls as you can:
+   `update_scene` (only the fields to change), `edit_generated_scene`, or
+   `add_effect` (a shader you write).
 5. Repeat 4 until it matches what was asked. Then `export_scene` for a file,
    or `save_project` to keep it in the person's library in the tab.
 
@@ -83,7 +87,7 @@ of effects that are off; name one without its code and it keeps it.
 - **Living effects** animate part of a still: `rain`, `fire` (sways the
   picture's own flame; put the region on a real flame or candle), and
   `light-flicker`. Each has a `region` in 0-to-1 fractions from the top left.
-  Take a screenshot first and place the region on what you see, with
+  Look at the picture first and place the region on what you see, with
   `motion.kind` `none` if it must sit exactly.
 - **Sound.** `audio.ambience.kind` is a synthesised bed: `rain`, `wind`,
   `fire`, `room`, `water`. `set_music` attaches an audio file the person
@@ -124,22 +128,24 @@ separates a good scene from a blob on a gradient.
 
 Work the way a person would paint it:
 
-1. Get the composition up first: background, the main subject as a clear
-   silhouette, nothing else. `screenshot`.
+Plan all of it before you write, and send it whole, with its `palette`: one
+good draft and one round of fixes beats five small steps. In the plan:
+
+1. The composition: background, and the main subject as a clear silhouette.
 2. Make the subject move the way the real thing does. A fish bends from head to
    tail; a flame is eaten away more the higher it goes; a petal opens from its
-   base. Take two screenshots a few seconds apart and compare them: if only the
+   base. Compare the first two moments in the picture: if only the
    position changed, it is not alive yet.
 3. Add depth (a far layer, a near layer), light from one direction, and small
    things with lives of their own (pollen, sparks, rain, stars).
-4. Send the same `name` again each time. That replaces the code and keeps the
-   look, colours and sound.
+4. Fix faults with `edit_generated_scene`, all in one call. Sending the same
+   `name` again replaces the whole code and keeps the look, colours and sound.
 5. Judge it at the real size. The dither turns fine detail to noise, so favour
    large shapes and strong contrast. Try two looks with `update_scene`:
    `cinematic` keeps your colours, `dusk` or `moss` remap them.
 6. Give it sound with `update_scene` (`audio.ambience.kind`), then save.
 
-Before each screenshot review, go through the physics checklist in the
+At each look, go through the physics checklist in the
 contract against what you see: rain and snow fall down and smoke rises, water
 reflects by mirroring the world about the waterline, things in front of the
 water are drawn after the reflection, there is one light, and the subject

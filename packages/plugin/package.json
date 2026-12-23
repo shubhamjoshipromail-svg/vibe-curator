@@ -5,7 +5,7 @@
   "license": "MIT",
   "type": "module",
   "bin": { "vibe-curator": "bin/vibe-curator.mjs" },
-  "files": ["bin", "src", "web", "skills", ".claude-plugin", ".mcp.json", "README.md"],
+  "files": ["bin", "src", "web", "extension", "skills", ".claude-plugin", ".mcp.json", "README.md"],
   "engines": { "node": ">=20" },
   "scripts": {
     "build:web": "node scripts/build-web.mjs",

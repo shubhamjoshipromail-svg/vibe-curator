@@ -769,6 +769,34 @@ function studio() {
       return runtime.renderer.toPNG(Math.max(1, Math.floor(1024 / runtime.renderer.readGrid().width)));
     },
 
+    async frames() {
+      if (!hasSource) throw new Error('There is no picture yet. Create a scene first.');
+      // A clip runs on its own clock, so it is watched for a moment; everything else can be asked for any time.
+      const clip = scene.source.kind === 'video';
+      const from = performance.now() / 1000;
+      const frames: Frame[] = [];
+      let sheet: HTMLCanvasElement | null = null;
+      for (const [i, after] of (clip ? [0, 0.4, 0.8, 1.2] : [0, 0.4, 18, 61]).entries()) {
+        if (clip && i) await new Promise((r) => setTimeout(r, 400));
+        runtime.render(from + after);
+        const grid = runtime.renderer.readGrid();
+        frames.push(grid);
+        const k = Math.max(1, Math.floor(640 / grid.width)), w = grid.width * k, h = grid.height * k;
+        sheet ??= el('canvas', { width: w * 2 + 4, height: h * 2 + 4 });
+        const ctx = sheet.getContext('2d')!;
+        ctx.imageSmoothingEnabled = false;
+        const x = (i % 2) * (w + 4), y = Math.floor(i / 2) * (h + 4);
+        ctx.drawImage(await createImageBitmap(new ImageData(new Uint8ClampedArray(grid.data), grid.width, grid.height)), x, y, w, h);
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.fillRect(x + 6, y + 6, 66, 22);
+        ctx.fillStyle = '#fff';
+        ctx.font = '14px sans-serif';
+        ctx.fillText(i ? `+${after} s` : 'now', x + 14, y + 22);
+      }
+      runtime.render(performance.now() / 1000);
+      return { mime: 'image/jpeg', base64: sheet!.toDataURL('image/jpeg', 0.9).split(',')[1], notes: statNotes(frameStats(frames)) };
+    },
+
     async exportAs(format, options) {
       if (!hasSource) throw new Error('There is no picture yet. Create a scene first.');
       runtime.render(performance.now() / 1000);

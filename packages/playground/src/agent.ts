@@ -52,6 +52,7 @@ async function run(api: PageApi, cmd: Command, token: string): Promise<unknown> 
       const blob = await api.screenshot();
       return { mime: blob.type, base64: await blobToBase64(blob) };
     }
+    case 'frames': return api.frames();
     case 'export': {
       const blob = await api.exportAs(String(cmd.format), cmd.options as { seconds?: number; fps?: number; scale?: number; caption?: string } | undefined);
       return { mime: blob.type, base64: await blobToBase64(blob) };

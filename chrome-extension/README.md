@@ -2,7 +2,7 @@
 
 This directory is an isolated Manifest V3 companion to the Vibe Curator website. It replaces Chrome's New Tab page with the selected scene, exposes play/pause and master volume in the toolbar popup, and keeps user-enabled audio in an offscreen document when the New Tab closes.
 
-**Current published release:** [`0.1.1` on the Chrome Web Store](https://chromewebstore.google.com/detail/vibe-curator/niamjnjkmfnlpcejieffodipboacfdnm) (item ID `niamjnjkmfnlpcejieffodipboacfdnm`). Source version `0.2.0` is the next store candidate.
+**Current published release:** [`0.1.2` on the Chrome Web Store](https://chromewebstore.google.com/detail/vibe-curator/niamjnjkmfnlpcejieffodipboacfdnm) (item ID `niamjnjkmfnlpcejieffodipboacfdnm`). Source version `0.2.0` is the next store candidate.
 
 The toolbar also has a master **Vibe** switch and an opt-in **Google Search** switch. Google access is requested only when that feature is enabled. The background script is then registered only for `https://www.google.com/search*`; it does not run on Gmail, Drive, Google Account pages, or unrelated websites.
 
