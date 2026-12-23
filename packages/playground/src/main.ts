@@ -4,7 +4,7 @@ import {
   recordVideo, renderGif, resolvePalette, runSelfTest, validateScene,
   type DitherMode, type LivingEffect, type Runtime, type Scene, type SceneBundle, type SceneEffect, type Treatment, rgbToHex,
 } from '@vibe-curator/engine';
-import { connectAgent } from './agent';
+import { connectAgent, type AgentLine } from './agent';
 import { frameStats, statNotes, type Frame } from './ai/review';
 import { createAi, type Ai } from './ai/studio';
 import type { PageApi, SceneResult } from './api';
@@ -145,6 +145,25 @@ function studio() {
   // The sentence the open scene was drawn from, when it is known. It is the caption of a shared clip.
   let madeFrom = '';
   const agentStatus = el('p', { class: 'agent-status' });
+  // The agent that opened this page, when there is one. The person can talk to it from here; no key is involved.
+  let agent: AgentLine | null = null;
+  let edits = 0, kept = 0;
+  const agentBox = el('div', { class: 'agent-box' });
+  const agentNote = el('p', { class: 'sub' });
+  agentNote.setAttribute('role', 'status');
+  async function askAgent(text: string): Promise<void> {
+    if (!agent || !text.trim()) return;
+    try {
+      agentNote.textContent = (await agent.ask(text)) ? 'Your agent has it. Watch the picture.' : 'Kept for your agent. It is not looking here right now, so say "check the studio" in the chat.';
+    } catch (err) { agentNote.textContent = err instanceof Error ? err.message : String(err); }
+  }
+  function drawAgentBox() {
+    const words = el('textarea', { rows: 2, class: 'prose', placeholder: 'Make the light warmer. Add fog. Draw a lighthouse in a storm.' });
+    words.setAttribute('aria-label', 'Ask your agent');
+    const go = () => { const t = words.value; if (!t.trim()) return; words.value = ''; void askAgent(t); };
+    words.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(); } });
+    agentBox.replaceChildren(el('h3', { textContent: 'Ask your agent' }), words, el('div', { class: 'row end' }, [button('Send', go, 'primary')]), agentNote);
+  }
   // Eight bars that move with the sound, so it is plain when effects have something to react to.
   const meter = el('div', { class: 'meter' }, Array.from({ length: 8 }, () => el('span')));
   meter.setAttribute('aria-hidden', 'true');
@@ -159,6 +178,7 @@ function studio() {
     if (result.ok) {
       scene = next;
       dirty = true;
+      edits++;
       errors.replaceChildren();
       return true;
     }
@@ -563,6 +583,7 @@ function studio() {
         nameInput,
         el('div', { class: 'row' }, [saveButton, ...(project ? [copyButton] : []), playButton]),
         agentStatus,
+        agentBox,
       ]),
       errors,
       ...sections.map(folded),
@@ -601,6 +622,7 @@ function studio() {
   }
 
   function setMusicState(next: Music | null) {
+    edits++;
     if (music) URL.revokeObjectURL(music.url);
     music = next;
     runtime.sound.setMusic(next ? next.url : null);
@@ -769,6 +791,19 @@ function studio() {
       return runtime.renderer.toPNG(Math.max(1, Math.floor(1024 / runtime.renderer.readGrid().width)));
     },
 
+    async bundleForChat() {
+      const { music: _music, ...bundle } = await currentBundle();
+      if (bundle.source.kind === 'video') throw new Error('A clip is too large to show inside the chat. It is playing in the studio.');
+      const held = slot.current();
+      if (bundle.source.kind === 'image' && held && 'naturalWidth' in held.element) {
+        const e = held.element, k = Math.min(1, 1280 / Math.max(e.naturalWidth, e.naturalHeight));
+        const small = el('canvas', { width: Math.max(1, Math.round(e.naturalWidth * k)), height: Math.max(1, Math.round(e.naturalHeight * k)) });
+        small.getContext('2d')!.drawImage(e, 0, 0, small.width, small.height);
+        bundle.source = { kind: 'image', dataUrl: small.toDataURL('image/jpeg', 0.85) };
+      }
+      return bundle;
+    },
+
     async frames() {
       if (!hasSource) throw new Error('There is no picture yet. Create a scene first.');
       // A clip runs on its own clock, so it is watched for a moment; everything else can be asked for any time.
@@ -876,7 +911,7 @@ function studio() {
 
     describe() {
       return {
-        generation: { ...ai.available(), note: 'What the person\'s own keys allow. null means not set up: ask them to add a key under Keys in the page, or do without.' },
+        generation: { ...ai.available(), note: 'Only what keys the person added allow; null is normal and nothing is missing. Never ask for a key: make pictures with your own image tool if you have one, and draw or write everything else yourself.' },
         looks: LOOKS.map((l) => ({ id: l.id, label: l.label, what: l.help })),
         builtInScenes: PROCEDURAL_SOURCES,
         ditherModes: DITHER_MODES,
@@ -1128,6 +1163,7 @@ function studio() {
       return { mime: 'image/jpeg', base64: small.toDataURL('image/jpeg', 0.85).split(',')[1] };
     },
     rebuild: () => buildPanel(),
+    agent: () => (agent ? (text) => { if (view === 'home') setView('edit'); void askAgent(text); } : null),
   }, localStorage);
 
   const home = createHome(homeEl, (): HomeActions => ({
@@ -1164,10 +1200,32 @@ function studio() {
   dirty = false;
   buildPanel();
 
-  const agentToken = new URLSearchParams(location.hash.slice(1)).get('agent');
+  const address = new URLSearchParams(location.hash.slice(1));
+  const agentToken = address.get('agent');
   history.replaceState({ view: agentToken ? 'edit' : 'home' }, '');
   setView(agentToken ? 'edit' : 'home', false);
-  if (agentToken) connectAgent(agentToken, api, (text) => { agentStatus.textContent = text; }, (keys) => ai.useSessionKeys(keys));
+  if (agentToken) {
+    agent = connectAgent(agentToken, address.get('from') ?? '', {
+      api,
+      onStatus: (text) => { agentStatus.textContent = text; },
+      onKeys: (keys) => ai.useSessionKeys(keys),
+      onReplaced() {
+        agent = null;
+        agentBox.replaceChildren(el('p', { class: 'sub', textContent: 'The studio is open in another window now, with this scene in it.' }), button('Use this one instead', () => location.reload()));
+        buildPanel();
+      },
+      async changedBundle() {
+        if (!hasSource || kept === edits) return null;
+        const at = edits;
+        const bundle = await currentBundle();
+        kept = at;
+        return bundle;
+      },
+      restore: async (bundle) => { if (!hasSource) { await api.openBundle(bundle); kept = edits; } },
+    });
+    drawAgentBox();
+    buildPanel();
+  }
   // For checking the page by hand or from a test: the same API the agent uses.
   (window as unknown as { vibe: PageApi }).vibe = api;
 }

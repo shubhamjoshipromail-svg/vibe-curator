@@ -19,7 +19,7 @@ test('answers the MCP handshake and lists its tools', async () => {
   assert.equal(init.result.serverInfo.name, 'vibe-curator');
   assert.equal(await mcp.handle({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
   const list = await mcp.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-  assert.deepEqual(list.result.tools.map((t) => t.name), ['create_scene', 'create_generated_scene', 'edit_generated_scene', 'get_scene', 'update_scene', 'add_effect', 'set_music', 'screenshot', 'export_scene', 'save_project', 'list_projects', 'open_project', 'generate_image', 'generate_music', 'direct_scene', 'use_as_new_tab', 'get_guide']);
+  assert.deepEqual(list.result.tools.map((t) => t.name), ['open_studio', 'create_scene', 'create_generated_scene', 'edit_generated_scene', 'get_scene', 'update_scene', 'add_effect', 'set_music', 'screenshot', 'export_scene', 'save_project', 'list_projects', 'open_project', 'generate_image', 'generate_music', 'direct_scene', 'use_as_new_tab', 'show_scene', 'wait_for_person', 'get_guide']);
   for (const t of list.result.tools) assert.equal(t.inputSchema.type, 'object');
   const unknown = await mcp.handle({ jsonrpc: '2.0', id: 3, method: 'nope' });
   assert.equal(unknown.error.code, -32601);
@@ -285,4 +285,50 @@ test('a reply to a change names the effects that are off instead of listing them
 test('opening a saved scene sends a picture too', async () => {
   const f = fake({ frames: { mime: 'image/jpeg', base64: 'QUJD', notes: '' } });
   assert.equal((await call(createMcp(f.bridge), 'open_project', { id: 'a' })).result.content[1].type, 'image');
+});
+
+test('open_studio gives the address for the agent\'s own browser', async () => {
+  const f = fake(); f.bridge.studioForAgent = () => 'http://127.0.0.1:1/#agent=t';
+  assert.match((await call(createMcp(f.bridge), 'open_studio', { in_agent: true })).result.content[0].text, /http:\/\/127\.0\.0\.1:1\/#agent=t/);
+});
+
+test('wait_for_person returns what was typed, and says when nothing was', async () => {
+  const f = fake(); const said = ['make it foggier', null]; f.bridge.nextAsk = async () => said.shift();
+  const mcp = createMcp(f.bridge);
+  assert.match((await call(mcp, 'wait_for_person')).result.content[0].text, /make it foggier/);
+  assert.match((await call(mcp, 'wait_for_person')).result.content[0].text, /nothing/i);
+});
+
+test('the new tab is retried from Chrome when the studio was open somewhere else', async () => {
+  const answers = [{ ok: false, reason: 'unreachable' }, { ok: true }]; let moved = 0;
+  const bridge = { url: 'u', send: async (t) => (t === 'new_tab' ? answers.shift() : {}), moveToChrome: async () => { moved++; return true; } };
+  assert.match((await call(createMcp(bridge), 'use_as_new_tab')).result.content[0].text, /^Done/);
+  assert.equal(moved, 1);
+});
+
+test('show_scene draws the scene inside a chat that can, and is plain text elsewhere', async () => {
+  const bundle = { version: 1, scene: { source: { kind: 'generated', ref: 'pond' }, generator: { glsl: 'CODE', params: [] } }, source: { kind: 'generated' } };
+  const f = fake({ bundle, get_scene: { ok: true, scene: bundle.scene } });
+  const mcp = createMcp(f.bridge);
+  const ask = (method, params) => mcp.handle({ jsonrpc: '2.0', id: 9, method, params });
+  const init = await ask('initialize', { protocolVersion: '2025-06-18', capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } } });
+  assert.ok(init.result.capabilities.resources); assert.ok(init.result.capabilities.extensions['io.modelcontextprotocol/ui']);
+  const tools = (await ask('tools/list')).result.tools;
+  const uri = tools.find((t) => t.name === 'show_scene')._meta.ui.resourceUri;
+  assert.deepEqual(tools.find((t) => t.name === 'adjust_shown')._meta.ui.visibility, ['app']);
+  const page = (await ask('resources/read', { uri })).result.contents[0];
+  assert.equal(page.mimeType, 'text/html;profile=mcp-app'); assert.match(page.text, /<!doctype html>/i); assert.doesNotMatch(page.text, /https?:\/\/(?!127|www\.w3|github|chromewebstore)[a-z]/);
+  const shown = (await call(mcp, 'show_scene')).result;
+  assert.deepEqual(shown._meta['vibe-curator/bundle'], bundle); assert.doesNotMatch(shown.content[0].text, /CODE/);
+  assert.equal((await call(mcp, 'adjust_shown', { of: 'pond', patch: { tone: {} } })).result.isError, undefined);
+  assert.equal((await call(mcp, 'adjust_shown', { of: 'other', patch: {} })).result.isError, true);
+  assert.equal((await ask('resources/read', { uri: 'ui://nope' })).error.code, -32002);
+  const plain = createMcp(fake().bridge);
+  assert.equal((await plain.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).result.tools.some((t) => t.name === 'adjust_shown'), false);
+});
+
+test('an agent is told to use its own picture tool, never to ask for a key', async () => {
+  const mcp = createMcp(fake().bridge);
+  const said = (await mcp.handle({ jsonrpc: '2.0', id: 0, method: 'initialize', params: {} })).result.instructions;
+  assert.match(said, /your own image/i); assert.match(said, /do not ask for (one|a key)/i);
 });

@@ -42,6 +42,9 @@ port and token are kept in `~/.vibe-curator/session.json`, readable only by you.
 | Tool | Does |
 |---|---|
 | `get_guide` | Lists looks, dither modes, palettes, field ranges and the effect contract |
+| `open_studio` | Opens the studio in the person's browser, or gives its address for the agent's own browser pane |
+| `show_scene` | Plays the scene inside the chat, in apps that draw tool interfaces (MCP Apps) |
+| `wait_for_person` | Returns what the person types to the agent in the studio |
 | `create_scene` | Starts a scene from an image, video, `.vibe.json` or a built-in animated scene, and opens the preview tab |
 | `create_generated_scene` | Starts a scene whose whole picture is code the agent wrote, compiled first; sending the same name again refines it |
 | `get_scene` | Returns the scene document |
@@ -57,8 +60,9 @@ port and token are kept in `~/.vibe-curator/session.json`, readable only by you.
 
 ## Optional: your own provider keys
 
-The agent writes effects itself and needs no key. Making pictures and music
-does need one. Either paste it under **Keys** in the preview tab (set
+The agent draws and writes everything itself and needs no key; one that can make
+images (Codex, ChatGPT, Antigravity) uses its own tool. A key only adds the
+page's own generators for pictures and music. Either paste it under **Keys** in the preview tab (set
 `VIBE_PORT` so the tab keeps the same address and remembers it), or share keys
 from the server's environment for that run:
 

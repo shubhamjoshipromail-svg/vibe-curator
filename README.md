@@ -6,7 +6,7 @@
 
 *Drawn from one sentence: "A hot air balloon festival at sunrise over rolling hills". It is code running live, not a video.*
 
-Paste this into Claude Code, Codex, Cursor or any agent that can run commands:
+Paste this into Claude Code, Codex, Antigravity, Gemini CLI, Cursor or any agent that can run commands:
 
 ```
 Set up https://github.com/shubhamjoshipromail-svg/vibe-curator and draw me a scene.
@@ -19,6 +19,11 @@ own screenshots and fixes them, and shows it to you in a tab. It is not a
 video and there is no photo underneath. Then you tell it where the picture
 should live, and it puts it there: your new tab, a window on your desktop, a
 GIF. All of it happens in the chat, on the AI plan you already pay for.
+
+**It uses what your agent can already do.** No keys. Claude draws the scene as
+code. Codex can also paint a picture on your ChatGPT plan and bring it to life.
+The studio, with the sliders and a box to type changes into, opens inside your
+agent's own window when it has a browser pane, and in Chrome when it does not.
 
 Have a photo or a clip instead? Say *use this picture* with its path and it
 becomes a living, dithered scene the same way.

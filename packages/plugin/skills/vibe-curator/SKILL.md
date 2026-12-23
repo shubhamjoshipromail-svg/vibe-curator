@@ -21,6 +21,13 @@ guide them through if the extension is missing), `export_scene` with `html`
 opened in an app window for the desktop, or a GIF or video to share. One
 question or instruction at a time.
 
+If you have a browser or preview pane of your own that the person can see, call
+`open_studio` with `in_agent` true before anything else and open the address it
+returns there; otherwise the studio opens in their Chrome. In an app that shows
+tool interfaces in the chat, call `show_scene` when the scene is ready. After
+you hand over, call `wait_for_person`: the studio has a box where they type to
+you. Do what it returns, then wait again; stop after about five quiet minutes.
+
 ## The loop
 
 1. `get_guide` once (`topic` `scene` or `picture` leaves out what you do not
@@ -100,23 +107,20 @@ of effects that are off; name one without its code and it keeps it.
 - **Performance.** `quality` is `light` (15 frames a second), `balanced` (30)
   or `full` (60). Choose `light` for a wallpaper that runs all day.
 
-## Generated pictures and music
+## Pictures, clips and music, with no key
 
-You write effects and place living effects yourself; that costs the person
-nothing. Three tools go further by spending the person's own provider key, if
-they have added one in the page (Keys) or shared one from the environment:
+- **You can make images** (Codex, ChatGPT and Antigravity can): for a painted
+  or photographic picture use your own image tool, wide, no words in it, then
+  `create_scene` with the file it saved, and bring it to life.
+- **You cannot** (Claude Code): draw the scene as code. Do not ask for a key.
+- **Video:** `create_scene` takes an MP4. Use your own video tool if you have
+  one; otherwise say you cannot make clips, and offer a scene drawn as code,
+  which moves already. The person can also bring a clip made in another app.
 
-- `generate_image` makes a new source picture and opens it as a scene.
-- `generate_music` makes about 30 seconds of looping music and attaches it.
-- `direct_scene` has a model that can see place living effects and choose an
-  ambience. If you can see screenshots, do this yourself with `update_scene`.
-
-`get_guide` returns `generation: { text, image, music }`. A `null` means that
-kind is not set up: say so and tell the person to open Keys in the preview
-tab, or carry on with a file they already have. Each call costs them real
-money (about a cent for a picture, up to around ten cents for music), so use these only
-when they ask for something to be generated, and do not retry in a loop.
-There is no video generation.
+`generate_image`, `generate_music` and `direct_scene` spend the person's own
+provider key. Use them only when `get_guide` shows one is set up (`generation`)
+and they asked for something to be generated. Never suggest adding one, and do
+not retry in a loop.
 
 ## Writing a whole scene
 
@@ -191,4 +195,4 @@ or played on the New Tab page of the Vibe Curator Chrome extension with its
 
 The first tool call opens the tab. If a call says the preview tab did not
 connect, give the person the address from the message and ask them to open it.
-One tab at a time: a second tab on the same address will fight the first.
+One studio at a time: opening the address again moves it there, with the scene in it.

@@ -89,6 +89,20 @@ readable by that user only. The command line has its own door on the server
 (`/cli/call`) and its own token; the page's token must not open it. When you
 add or change a tool, check `START.md` still tells the truth.
 
+**No keys: the agent brings its own tools.** Agents that make images (Codex,
+ChatGPT, Antigravity) use that and hand the file to `create_scene`; the others
+draw by code. Never word anything so an agent asks a person for a key.
+
+**The studio lives where the agent is.** `open_studio in_agent=true` gives the
+address for an agent's own browser pane and stops the server opening Chrome.
+The server keeps the open scene in memory (`/agent/keep`), so the studio can
+move or be refreshed without losing it. The new tab extension answers only in
+Chrome, so `use_as_new_tab` moves the studio there when it has to. What the
+person types in "Ask your agent" waits on the server until the agent calls
+`wait_for_person`. For chats that draw tool interfaces (MCP Apps), `show_scene`
+hands the scene to `web/inline.html`, built from `inline-entry.ts`: one file,
+no network, controls sent back as `adjust_shown`, which the model never sees.
+
 **Time is part of the product.** Each call an agent makes costs several
 seconds of its thinking, far more than the work itself. So a tool that changes
 the scene sends back `frames` (four moments in one picture, and what was

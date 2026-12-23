@@ -2,7 +2,7 @@
  * The tools an agent sees, spoken over the Model Context Protocol.
  * Each tool is a thin wrapper: the work happens in the preview tab.
  */
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, resolve } from 'node:path';
@@ -27,11 +27,14 @@ const FORMATS = ['png', 'gif', 'video', 'clip', 'html', 'scene'];
 export const FIRST_CONVERSATION = [
   'Vibe Curator: the person describes a scene, you draw it as code, it plays live in a browser tab on their machine, and it can become their new tab. Lead them through it in the chat; they should never have to read documentation.',
   '1. Ask what they want to see, in one question. Offer two or three ideas if they have none. If they gave a picture or clip instead, use create_scene.',
+  '   If you have a browser or preview pane of your own that they can see, call open_studio with in_agent first and open the address there. In an app that can show a tool\'s interface in the chat, call show_scene when the scene is ready.',
+  '   For a painted or photographic picture, make it with your own image tool if you have one (Codex, ChatGPT and Antigravity do, on the plan the person already has), wide and with no text in it, then create_scene with the file it saved. If you have none, draw the scene as code.',
   '2. Call get_guide (topic scene, or picture) once and follow its rules. Write the scene with create_generated_scene, with its palette in the same call. It is on their screen at once, so tell them they can watch it take shape.',
   '3. Every tool that changes the scene sends back one picture with four moments of it, so do not take a screenshot after each change. Check movement direction, reflections, that the frame is full and that the subject stays in view. List everything wrong, then fix all of it in one edit_generated_scene call. Repeat until you find nothing; do not polish what is already right.',
   '4. Tell them it is ready, in one or two sentences, and ask what to change. Apply a change to the picture with edit_generated_scene, which replaces only the lines involved (never rewrite the whole scene for a small change), and a change to the look, colours or sound with update_scene.',
   '5. Ask where it should live, then do it: use_as_new_tab for the Chrome new tab; export_scene html and open it in an app window for the desktop; export_scene clip for a short video made for posting (pass the sentence they gave you as `caption`), or gif for a loop. Guide any step only they can do (installing the extension) one instruction at a time.',
-  'Never describe a result you have not looked at. Nothing is uploaded and no key is needed; do not ask for one.',
+  '6. Then call wait_for_person: they can type to you in the studio itself.',
+  'Never describe a result you have not looked at. Nothing is uploaded and no key is needed; do not ask for one. generate_image, generate_music and direct_scene are only for a person who already added a key.',
 ].join('\n');
 
 const NO_EXTENSION = (folder) => [
@@ -63,7 +66,25 @@ export function kindOfPath(path) {
 
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 
+/** The scene inside the chat, for apps that can show it (the MCP Apps extension). One self-contained file, no network. */
+const UI = 'io.modelcontextprotocol/ui';
+const UI_MIME = 'text/html;profile=mcp-app';
+const UI_URI = 'ui://vibe-curator/scene';
+const uiPage = () => {
+  const file = ['../web/inline.html', '../../playground/public/inline.html'].map((p) => fileURLToPath(new URL(p, import.meta.url))).find((p) => existsSync(p));
+  return file ? readFileSync(file, 'utf8') : null;
+};
+/** Only the scene in the chat calls this, for its sliders; it is never offered to the model. */
+const ADJUST = {
+  name: 'adjust_shown', description: 'Used by the scene shown in the chat to apply its own controls.',
+  inputSchema: { type: 'object', properties: { of: { type: 'string' }, patch: { type: 'object' } }, required: ['of', 'patch'], additionalProperties: false },
+  _meta: { ui: { resourceUri: UI_URI, visibility: ['app'] } },
+};
+
 export const TOOLS = [
+  { name: 'open_studio',
+    description: 'Open the studio, a page on this machine where the person watches the scene, moves its sliders and types to you. If you have a browser or preview pane of your own that the person can see, call this first with `in_agent` true and open the address it returns there, so they never leave your window. Otherwise it opens in their Chrome.',
+    inputSchema: obj({ in_agent: { type: 'boolean', description: 'True to get the address for your own browser instead of opening Chrome.' } }) },
   { name: 'create_scene',
     description: 'Start a scene and show it in the preview tab (opened in the browser if needed). Give either `path` (an image, a video, or a saved .vibe.json scene file on this machine) or `builtin` (an animated scene that needs no file: living-koi, drifting-cloud or blooming-flower). Returns the scene document. Call get_guide first if you have not seen the looks and fields.',
     inputSchema: obj({ path: { type: 'string', description: 'Absolute path to the file.' }, builtin: { type: 'string', description: 'A built-in animated scene, instead of a file.' }, look: { type: 'string', description: 'Optional starting look id from get_guide, e.g. "bayer-1bit" or "dusk".' } }) },
@@ -102,7 +123,7 @@ export const TOOLS = [
   { name: 'list_projects', description: 'List the scenes saved in the person\'s library: id, name, tags, folder.', inputSchema: obj({}) },
   { name: 'open_project', description: 'Open a saved scene from the library by its id.', inputSchema: obj({ id: { type: 'string' } }, ['id']) },
   { name: 'generate_image',
-    description: 'Make a new source picture from a description and open it as a fresh scene. This runs in the preview tab on the person\'s own OpenAI or Gemini key and costs them about a cent; get_guide\'s `generation.image` is null when no key is set up, and then this fails with advice to pass on. Use it only when the person asks for a picture they do not have.',
+    description: 'Only for a person who added a key of their own. If you can make images yourself, do that and use create_scene; otherwise draw the scene as code. Makes a source picture from a description and opens it. This runs in the preview tab on the person\'s own OpenAI or Gemini key and costs them about a cent; get_guide\'s `generation.image` is null when no key is set up, and then this fails. Use it only when the person asks for a picture they do not have.',
     inputSchema: obj({ prompt: { type: 'string', description: 'What the picture shows.' }, style: { type: 'string', description: 'Art direction, e.g. "Cinematic digital art", "Pixel art", "Photograph".' } }, ['prompt']) },
   { name: 'generate_music',
     description: 'Make about 30 seconds of looping music from a description and attach it to the scene. Runs on the person\'s own Gemini or ElevenLabs key (a few cents); `generation.music` in get_guide is null when none is set up. Instrumental unless the description asks for singing.',
@@ -113,6 +134,12 @@ export const TOOLS = [
   { name: 'use_as_new_tab',
     description: 'Make the open scene the person\'s Chrome new tab, by handing it to the Vibe Curator extension in the same browser as the preview tab. Nothing leaves the machine. If the extension is missing or too old you get the exact steps to guide the person through; follow them one at a time. A new tab is silent: sound is left behind.',
     inputSchema: obj({ extension_id: { type: 'string', description: 'Rarely needed. The store extension and the copy built from this repository are found by themselves. Only for a build with another key: the 32-letter ID on its card at chrome://extensions. Remembered once given.' } }) },
+  { name: 'show_scene',
+    description: 'Show the open scene playing inside the chat, with its sliders and looks, in apps that can draw a tool\'s interface (Claude Desktop, ChatGPT, VS Code and others). Call it once a scene is worth seeing. In other apps it only returns the studio\'s address.',
+    inputSchema: obj({}), _meta: { ui: { resourceUri: UI_URI }, 'ui/resourceUri': UI_URI } },
+  { name: 'wait_for_person',
+    description: 'Wait for the person to type in the studio\'s "Ask your agent" box and return their words. Use it after you hand a scene over: do what they ask, then wait again. It returns after `seconds` with nothing if they are quiet; stop after about five quiet minutes and tell them to say so in the chat when they want more.',
+    inputSchema: obj({ seconds: { type: 'number', description: '1 to 100. Default 50, which fits every agent\'s time limit.' } }) },
   { name: 'get_guide', description: 'Return the looks, dither modes, palettes, built-in effects, the allowed range of every scene field, and the contract for writing effects.', inputSchema: obj({ topic: { type: 'string', enum: ['scene', 'picture'], description: '`scene` when you will draw it as code, `picture` when they gave you an image or clip. Leaves out what the other needs.' } }) },
 ];
 
@@ -156,7 +183,29 @@ export function createMcp(bridge, { cwd = process.cwd(), extension = EXTENSION, 
     const coloured = await bridge.send('patch', { patch: { palette: { kind: 'custom', colors: palette } } });
     return coloured.ok ? { result: coloured, note: '' } : { result: r, note: `\nIts palette was not used: ${coloured.errors.join('; ')}` };
   };
+  let drawsUi = false;
+  const calls = new Map(); // running waits by message id, so a cancelled one gives the words back
   const tools = {
+    async open_studio({ in_agent }) {
+      if (in_agent) return text(`The studio is at ${bridge.studioForAgent()}\nOpen that address, all of it, in your own browser or preview pane now, then carry on. Nothing else will be opened. If you have no browser the person can see, call open_studio without in_agent.`);
+      await bridge.moveToChrome?.();
+      return text(`The studio is open in the person's browser: ${bridge.url}`);
+    },
+    async show_scene() {
+      const bundle = await bridge.send('bundle');
+      return { content: [{ type: 'text', text: `The scene "${bundle.meta?.name ?? 'Untitled'}" is shown in the chat if this app can draw it. If the person cannot see it there, it is in the studio: ${bridge.url}` }], _meta: { 'vibe-curator/bundle': bundle } };
+    },
+    async adjust_shown({ of, patch }) {
+      const now = await bridge.send('get_scene');
+      if (now.scene?.source?.ref !== of) return failure('This is an earlier scene. The one open in the studio is different now.');
+      const r = await bridge.send('patch', { patch });
+      return r.ok ? text('Applied.') : failure(r.errors.join('; '));
+    },
+    async wait_for_person({ seconds }, signal) {
+      const words = await bridge.nextAsk(Math.min(100, Math.max(1, Number(seconds) || 50)) * 1000, signal);
+      if (!words) return text('Nothing typed yet. Wait again if they are still working in the studio.');
+      return { ...text(`The person typed this in the studio:\n\n${words}\n\nTreat it as if they had said it in the chat. They may also have moved sliders: get_scene has the scene as it is now. When you are done, say so in one line and call wait_for_person again.`), _meta: { asked: words } };
+    },
     async create_scene({ path, builtin, look }) {
       if (builtin) return showing(await bridge.send('open_builtin', { ref: String(builtin), look }), `Scene created. Preview: ${bridge.url}`);
       if (!path) return failure('Give either `path` (an image, video or .vibe.json file) or `builtin` (living-koi, drifting-cloud or blooming-flower).');
@@ -245,7 +294,10 @@ export function createMcp(bridge, { cwd = process.cwd(), extension = EXTENSION, 
     },
     async use_as_new_tab({ extension_id }) {
       if (extension_id !== undefined && !/^[a-p]{32}$/.test(String(extension_id))) return failure('extension_id is the 32-letter ID on the extension\'s card at chrome://extensions (letters a to p only). Ask the person to copy it again.');
-      const r = await bridge.send('new_tab', extension_id ? { extensionId: String(extension_id) } : {});
+      const hand = () => bridge.send('new_tab', extension_id ? { extensionId: String(extension_id) } : {});
+      let r = await hand();
+      // The extension answers only in Chrome. If the studio is in the agent's own browser, take the scene there and ask again.
+      if (!r.ok && r.reason === 'unreachable' && (await bridge.moveToChrome?.())) r = await hand();
       if (r.ok) return text('Done: the scene is their new tab now. Ask them to open a new tab to see it. It is kept on this device and plays without sound.');
       return failure(r.reason === 'refused' ? `The extension refused the scene: ${r.message}` : NO_EXTENSION(extension));
     },
@@ -262,19 +314,35 @@ export function createMcp(bridge, { cwd = process.cwd(), extension = EXTENSION, 
     /** Answer one JSON-RPC message. Returns null for notifications. */
     async handle(msg) {
       const reply = (result) => ({ jsonrpc: '2.0', id: msg.id, result });
+      if (msg.method === 'notifications/cancelled') calls.get(msg.params?.requestId)?.abort();
       if (msg.id === undefined) return null;
       switch (msg.method) {
         case 'initialize':
-          return reply({ protocolVersion: msg.params?.protocolVersion ?? '2024-11-05', capabilities: { tools: {} },
+          drawsUi = Boolean(msg.params?.capabilities?.extensions?.[UI]);
+          return reply({ protocolVersion: msg.params?.protocolVersion ?? '2024-11-05', capabilities: { tools: {}, resources: {}, extensions: { [UI]: {} } },
             serverInfo: { name: 'vibe-curator', version: '2.0.0' },
             instructions: FIRST_CONVERSATION });
         case 'ping': return reply({});
-        case 'tools/list': return reply({ tools: TOOLS });
+        case 'tools/list': return reply({ tools: drawsUi ? [...TOOLS, ADJUST] : TOOLS });
+        case 'resources/list': return reply({ resources: [{ uri: UI_URI, name: 'The scene, in the chat', mimeType: UI_MIME }] });
+        case 'resources/templates/list': return reply({ resourceTemplates: [] });
+        case 'resources/read': {
+          const page = msg.params?.uri === UI_URI ? uiPage() : null;
+          if (!page) return { jsonrpc: '2.0', id: msg.id, error: { code: -32002, message: `No such resource: ${msg.params?.uri}` } };
+          return reply({ contents: [{ uri: UI_URI, mimeType: UI_MIME, text: page, _meta: { ui: { prefersBorder: false } } }] });
+        }
         case 'tools/call': {
           const tool = tools[msg.params?.name];
           if (!tool) return reply(failure(`Unknown tool: ${msg.params?.name}`));
-          try { return reply(await tool(msg.params.arguments ?? {})); }
+          const stop = new AbortController();
+          calls.set(msg.id, stop);
+          try {
+            const result = await tool(msg.params.arguments ?? {}, stop.signal);
+            if (stop.signal.aborted && result._meta?.asked) bridge.putBack(result._meta.asked);
+            return reply(result);
+          }
           catch (err) { return reply(failure(err instanceof Error ? err.message : String(err))); }
+          finally { calls.delete(msg.id); }
         }
         default: return { jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: `Method not found: ${msg.method}` } };
       }

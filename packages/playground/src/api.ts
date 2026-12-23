@@ -13,6 +13,8 @@ export interface PageApi {
   screenshot(): Promise<Blob>;
   /** Four moments of the open scene in one picture, and what was measured about them. */
   frames(): Promise<{ mime: string; base64: string; notes: string }>;
+  /** The scene file for showing inside a chat: no music, and a photo made small enough to send. */
+  bundleForChat(): Promise<unknown>;
   exportAs(format: string, options?: { seconds?: number; fps?: number; scale?: number; caption?: string }): Promise<Blob>;
   describe(): unknown;
   /** Start from one of the built-in animated scenes. */

@@ -59,6 +59,12 @@ export async function createBridge({ webDir, port = 0, open = () => {}, connectW
   let lastSeen = 0;
   let lastOpened = 0;
   let onConnect = [];
+  let kept = null;            // the open scene as the page last sent it, for the next tab; memory only
+  const asks = [];            // what the person typed in the studio, until the agent looks
+  const listeners = [];       // agents waiting for the next thing typed
+  let tabFrom = '';           // 'server' when the tab in charge is one this server opened in Chrome
+  let hold = false;           // the studio belongs in the agent's own browser: do not open another
+  let onTab = [];
   let tab = null;             // the preview tab in charge: the one opened last
   const retired = new Set();  // tabs it took over from
   let cli = null;             // { token, handle } once a server lets the command line in
@@ -78,6 +84,8 @@ export async function createBridge({ webDir, port = 0, open = () => {}, connectW
         if (!cli || req.method !== 'POST' || req.headers['x-vibe-cli'] !== cli.token) return plain(res, 403, 'Missing or wrong token.');
         const body = JSON.parse(await readBody(req));
         const result = await cli.handle(String(body.tool ?? ''), body.arguments && typeof body.arguments === 'object' ? body.arguments : {});
+        // An agent that gave up waiting must not take the person's words with it.
+        if (res.destroyed && result?._meta?.asked) { asks.unshift(result._meta.asked); return; }
         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
         return res.end(JSON.stringify(result));
       }
@@ -92,6 +100,8 @@ export async function createBridge({ webDir, port = 0, open = () => {}, connectW
             // Two tabs answering in turn would mix two scenes, so the newest is the only one asked.
             if (tab) retired.add(tab);
             tab = from;
+            tabFrom = req.headers['x-vibe-from'] ?? '';
+            onTab.splice(0).forEach((fn) => fn());
             for (const w of waiting.splice(0)) { clearTimeout(w.timer); plain(w.res, 409, 'A newer tab is in charge.'); }
           }
           onConnect.splice(0).forEach((fn) => fn());
@@ -110,6 +120,23 @@ export async function createBridge({ webDir, port = 0, open = () => {}, connectW
             if (body.ok) job.done(body.data); else job.fail(new Error(String(body.error ?? 'The page reported a failure.')));
           }
           return plain(res, 204);
+        }
+        if (path === '/agent/keep' && req.method === 'POST') {
+          if (retired.has(from)) return plain(res, 409, 'A newer tab is in charge.');
+          kept = await readBody(req);
+          return plain(res, 204);
+        }
+        if (path === '/agent/kept' && req.method === 'GET') {
+          if (!kept) return plain(res, 204);
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+          return res.end(kept);
+        }
+        if (path === '/agent/ask' && req.method === 'POST') {
+          const words = String(JSON.parse(await readBody(req)).text ?? '').trim().slice(0, 4000);
+          const ear = words ? listeners.shift() : null;
+          if (ear) ear(words); else if (words) asks.push(words);
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ listening: Boolean(ear) }));
         }
         if (path === '/agent/keys' && req.method === 'GET') {
           res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -140,11 +167,13 @@ export async function createBridge({ webDir, port = 0, open = () => {}, connectW
   const actualPort = server.address().port;
   const url = `http://127.0.0.1:${actualPort}/#agent=${token}`;
 
+  const chromeUrl = `${url}&from=server`;
+
   const connected = () => waiting.length > 0 || Date.now() - lastSeen < POLL_MS + 5000;
 
   async function ensurePage() {
     if (connected()) return;
-    if (Date.now() - lastOpened > 10_000) { lastOpened = Date.now(); open(url); }
+    if (!hold && Date.now() - lastOpened > 10_000) { lastOpened = Date.now(); open(chromeUrl); }
     await new Promise((done, fail) => {
       const timer = setTimeout(() => {
         onConnect = onConnect.filter((fn) => fn !== ok);
@@ -186,7 +215,33 @@ export async function createBridge({ webDir, port = 0, open = () => {}, connectW
       return answer;
     },
 
+    /** The studio's address for the agent's own browser. From now on no other browser is opened for it. */
+    studioForAgent() { hold = true; return url; },
+    connected: () => tab !== null && connected(),
+
+    /** Have the studio, scene and all, in the person's Chrome, where the new tab extension is. False if it already was, or did not arrive. */
+    async moveToChrome() {
+      if (tabFrom === 'server' && connected()) return false;
+      const arrived = new Promise((done) => { const t = setTimeout(() => done(false), Math.min(15_000, connectWaitMs)); onTab.push(() => { clearTimeout(t); done(tabFrom === 'server'); }); });
+      lastOpened = Date.now();
+      open(chromeUrl);
+      return arrived;
+    },
+
+    /** The next thing the person types in the studio, or null when the time is up. */
+    nextAsk(ms, signal) {
+      if (asks.length) return Promise.resolve(asks.shift());
+      return new Promise((done) => {
+        const end = (words) => { clearTimeout(timer); const i = listeners.indexOf(end); if (i >= 0) listeners.splice(i, 1); done(words); };
+        const timer = setTimeout(() => end(null), ms);
+        listeners.push(end);
+        signal?.addEventListener('abort', () => end(null), { once: true });
+      });
+    },
+    putBack(words) { asks.unshift(words); },
+
     async close() {
+      for (const ear of listeners.splice(0)) ear(null);
       for (const w of waiting.splice(0)) { clearTimeout(w.timer); w.res.writeHead(204); w.res.end(); }
       for (const job of pending.values()) { clearTimeout(job.timer); job.fail(new Error('The server is shutting down.')); }
       pending.clear();
