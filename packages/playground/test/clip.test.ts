@@ -49,3 +49,11 @@ describe('a clip made for sharing', () => {
     expect(flipTo(scene, 'dusk').palette).toEqual({ kind: 'preset', name: 'dusk8' });
   });
 });
+
+describe('what the clip says', () => {
+  it('claims a sentence and code only for a scene that was made that way', async () => {
+    const { clipWords } = await import('../src/clip');
+    expect(clipWords('generated')).toEqual({ top: 'I TYPED ONE SENTENCE', bottom: 'DRAWN LIVE BY CODE. NOT A VIDEO.' });
+    for (const kind of ['image', 'video', 'procedural'] as const) expect(Object.values(clipWords(kind)).join(' ')).not.toMatch(/SENTENCE|NOT A VIDEO|BY CODE/);
+  });
+});

@@ -794,7 +794,7 @@ function studio() {
         ctx.fillText(i ? `+${after} s` : 'now', x + 14, y + 22);
       }
       runtime.render(performance.now() / 1000);
-      return { mime: 'image/jpeg', base64: sheet!.toDataURL('image/jpeg', 0.9).split(',')[1], notes: statNotes(frameStats(frames)) };
+      return { mime: 'image/jpeg', base64: sheet!.toDataURL('image/jpeg', 0.9).split(',')[1], notes: statNotes(frameStats(frames), scene.source.kind !== 'generated') };
     },
 
     async exportAs(format, options) {

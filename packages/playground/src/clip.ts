@@ -4,7 +4,7 @@
  * last line says where it came from. One tall frame (4:5), the shape feeds
  * give the most room to.
  */
-import type { Scene } from '@vibe-curator/engine';
+import { enoughFrames, pause, type Scene } from '@vibe-curator/engine';
 import { LOOKS } from './looks';
 
 export interface ClipPart { from: number; to: number; look: string }
@@ -57,6 +57,13 @@ export function flipTo(scene: Scene, look: string): Scene {
   return next;
 }
 
+/** The two small lines around the picture. They must be true of the scene they are on. */
+export function clipWords(kind: Scene['source']['kind']): { top: string; bottom: string } {
+  if (kind === 'generated') return { top: 'I TYPED ONE SENTENCE', bottom: 'DRAWN LIVE BY CODE. NOT A VIDEO.' };
+  if (kind === 'image') return { top: 'ONE STILL PICTURE', bottom: 'BROUGHT TO LIFE IN PIXELS.' };
+  return { top: 'A LIVING SCENE', bottom: 'REDRAWN LIVE IN PIXELS.' };
+}
+
 export interface ClipDeps {
   scene: Scene;
   worn: string;
@@ -100,7 +107,8 @@ export async function recordClip(deps: ClipDeps): Promise<Blob> {
   const chunks: Blob[] = [];
   recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
   const stopped = new Promise<void>((resolve) => { recorder.onstop = () => resolve(); });
-  let showing = '';
+  const words = clipWords(deps.scene.source.kind);
+  let showing = '', drawn = 0;
   try {
     recorder.start();
     // Paced by the clock, not by counting frames: a slow machine gets fewer frames, never a slower clip.
@@ -117,7 +125,7 @@ export async function recordClip(deps: ClipDeps): Promise<Blob> {
       ctx.textBaseline = 'alphabetic';
       ctx.fillStyle = 'rgba(236,230,221,0.55)';
       ctx.font = `500 26px ${MONO}`;
-      ctx.fillText('I TYPED ONE SENTENCE', pad, 96);
+      ctx.fillText(words.top, pad, 96);
       // The sentence, typed on, with a block cursor until the looks begin.
       ctx.fillStyle = '#ece6dd';
       ctx.font = `600 50px ${SANS}`;
@@ -144,7 +152,7 @@ export async function recordClip(deps: ClipDeps): Promise<Blob> {
 
       ctx.font = `500 26px ${MONO}`;
       ctx.fillStyle = 'rgba(236,230,221,0.55)';
-      const label = look ? `LOOK: ${LOOKS.find((l) => l.id === look)!.label.toUpperCase()}` : 'DRAWN LIVE BY CODE. NOT A VIDEO.';
+      const label = look ? `LOOK: ${LOOKS.find((l) => l.id === look)!.label.toUpperCase()}` : words.bottom;
       ctx.fillText(label, pad, H - 122);
       ctx.fillStyle = '#ece6dd';
       ctx.font = `600 30px ${SANS}`;
@@ -154,10 +162,12 @@ export async function recordClip(deps: ClipDeps): Promise<Blob> {
       ctx.fillText(CLIP_CREDIT, pad, H - 38);
 
       track.requestFrame?.();
-      await new Promise((r) => setTimeout(r, Math.max(0, (t + 1 / fps) * 1000 - (performance.now() - began))));
+      drawn++;
+      await pause(Math.max(0, (t + 1 / fps) * 1000 - (performance.now() - began)));
     }
     recorder.stop();
     await stopped;
+    enoughFrames(drawn, seconds, fps);
   } finally {
     track.stop();
     deps.show(deps.scene);

@@ -107,3 +107,12 @@ describe('changing a scene a little, in words', () => {
     await expect(tweakGeneratedScene({ prompt: 'x', previous: SCENE }, { ask: async () => JSON.stringify({ notes: '', edits: [{ find: 'nowhere', replace: 'x' }] }), check: () => ({ ok: true, log: '' }) })).rejects.toThrow(/three tries/);
   });
 });
+
+describe('a living photo', () => {
+  it('is not called static for moving only where it should, but is when nothing moves', () => {
+    const base = { brightness: 0.4, dark: 0.1 };
+    expect(statNotes({ ...base, moving: 0.03 }, true)).toMatch(/No problems/);
+    expect(statNotes({ ...base, moving: 0 }, true)).toMatch(/Nothing visibly moves/);
+    expect(statNotes({ ...base, moving: 0.03 })).toMatch(/static/);
+  });
+});

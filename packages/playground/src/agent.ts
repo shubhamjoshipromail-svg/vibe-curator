@@ -64,7 +64,7 @@ async function run(api: PageApi, cmd: Command, token: string): Promise<unknown> 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function connectAgent(token: string, api: PageApi, onStatus: (text: string) => void, onKeys?: (keys: Record<string, string>) => void): void {
-  const headers = { 'X-Vibe-Token': token, 'Content-Type': 'application/json' };
+  const headers = { 'X-Vibe-Token': token, 'X-Vibe-Tab': crypto.randomUUID(), 'Content-Type': 'application/json' };
   // Keys the person chose to share from their agent's environment, for this session only.
   if (onKeys) void fetch('/agent/keys', { headers }).then((r) => (r.ok ? r.json() : {})).then((k) => { if (k && Object.keys(k).length) onKeys(k as Record<string, string>); }).catch(() => {});
   // A new address in the same tab means the agent restarted with a new token.
@@ -75,6 +75,7 @@ export function connectAgent(token: string, api: PageApi, onStatus: (text: strin
       try {
         const res = await fetch('/agent/next', { method: 'POST', headers });
         if (res.status === 403) { onStatus('This tab belongs to an earlier run of your agent. Use the new tab it opened.'); return; }
+        if (res.status === 409) { onStatus('Your agent moved to a newer tab. This one is no longer connected.'); return; }
         onStatus('Connected to your agent');
         if (res.status === 200) cmd = (await res.json()) as Command;
       } catch {

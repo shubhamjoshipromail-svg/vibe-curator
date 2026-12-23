@@ -114,7 +114,7 @@ test('projects can be saved, listed and reopened in the person\'s own library', 
   assert.match((await call(mcp, 'save_project', { name: 'Koi' })).result.content[0].text, /Koi.*p1/);
   assert.match((await call(mcp, 'list_projects')).result.content[0].text, /"id": "p1"/);
   await call(mcp, 'open_project', { id: 'p1' });
-  assert.deepEqual(f.sent.map((s) => s.type), ['save_project', 'list_projects', 'open_project']);
+  assert.deepEqual(f.sent.map((s) => s.type), ['save_project', 'list_projects', 'open_project', 'frames']);
   assert.deepEqual(f.sent[0], { type: 'save_project', name: 'Koi', copy: false });
 });
 
@@ -267,4 +267,22 @@ test('the guide gives only what the job needs, and reads as text', async () => {
   assert.match(await guide({ topic: 'scene' }), /SCENE\nRULES/); assert.doesNotMatch(await guide({ topic: 'scene' }), /EFFECT/);
   assert.match(await guide({ topic: 'picture' }), /EFFECT\nRULES/); assert.doesNotMatch(await guide({ topic: 'picture' }), /SCENE/);
   assert.match(await guide({}), /SCENE\nRULES[\s\S]*EFFECT\nRULES/);
+});
+
+test('an edit can bring new colours in the same call', async () => {
+  const f = fake();
+  await call(createMcp(f.bridge), 'edit_generated_scene', { edits: [{ find: 'a', replace: 'b' }], palette: ['#000000', '#ffaa00'] });
+  assert.deepEqual(f.sent.map((s) => s.type), ['edit_generated', 'patch', 'frames']);
+  assert.deepEqual(f.sent[1].patch, { palette: { kind: 'custom', colors: ['#000000', '#ffaa00'] } });
+});
+
+test('a reply to a change names the effects that are off instead of listing them in full', async () => {
+  const scene = { version: 1, effects: [{ name: 'on', enabled: true, params: [] }, { name: 'neon edges', enabled: false, params: [{ label: 'Reach' }] }] };
+  const t = (await call(createMcp(fake({ patch: { ok: true, scene } }).bridge), 'update_scene', { patch: {} })).result.content[0].text;
+  assert.match(t, /neon edges/); assert.doesNotMatch(t, /Reach/);
+});
+
+test('opening a saved scene sends a picture too', async () => {
+  const f = fake({ frames: { mime: 'image/jpeg', base64: 'QUJD', notes: '' } });
+  assert.equal((await call(createMcp(f.bridge), 'open_project', { id: 'a' })).result.content[1].type, 'image');
 });

@@ -59,6 +59,8 @@ export async function createBridge({ webDir, port = 0, open = () => {}, connectW
   let lastSeen = 0;
   let lastOpened = 0;
   let onConnect = [];
+  let tab = null;             // the preview tab in charge: the one opened last
+  const retired = new Set();  // tabs it took over from
   let cli = null;             // { token, handle } once a server lets the command line in
 
   const give = (res, cmd) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(cmd)); };
@@ -82,8 +84,16 @@ export async function createBridge({ webDir, port = 0, open = () => {}, connectW
 
       if (path.startsWith('/agent/')) {
         if (req.headers['x-vibe-token'] !== token) return plain(res, 403, 'Missing or wrong token.');
+        const from = req.headers['x-vibe-tab'];
+        if (path === '/agent/next' && retired.has(from)) return plain(res, 409, 'A newer tab is in charge.');
         lastSeen = Date.now();
         if (path === '/agent/next' && req.method === 'POST') {
+          if (from && from !== tab) {
+            // Two tabs answering in turn would mix two scenes, so the newest is the only one asked.
+            if (tab) retired.add(tab);
+            tab = from;
+            for (const w of waiting.splice(0)) { clearTimeout(w.timer); plain(w.res, 409, 'A newer tab is in charge.'); }
+          }
           onConnect.splice(0).forEach((fn) => fn());
           if (queue.length) return give(res, queue.shift());
           const entry = { res, timer: setTimeout(() => { waiting.splice(waiting.indexOf(entry), 1); res.writeHead(204); res.end(); }, POLL_MS) };

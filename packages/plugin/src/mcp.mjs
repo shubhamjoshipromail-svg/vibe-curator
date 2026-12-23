@@ -37,7 +37,7 @@ export const FIRST_CONVERSATION = [
 const NO_EXTENSION = (folder) => [
   'The Vibe Curator extension did not answer, so the new tab is unchanged. It has to be version 0.2.0 or newer, in Chrome, in the same profile as the preview tab. Guide the person through it, one step at a time:',
   '',
-  'First look yourself: fetch the store page below and read its version. While it is older than 0.2.0, skip A and go straight to B.',
+  'If you can, read the version on the store page below. If it is older than 0.2.0, or you cannot tell, go straight to B, which always works.',
   '',
   'A. From the Chrome Web Store (one click). Have them open',
   '   https://chromewebstore.google.com/detail/vibe-curator/niamjnjkmfnlpcejieffodipboacfdnm',
@@ -76,7 +76,8 @@ export const TOOLS = [
       palette: { type: 'array', items: { type: 'string' }, description: 'The 8 to 16 hex colours the picture is reduced to, darks to lights plus each accent (every lamp, sail or flower that must stay vivid). Give it with the first draft.' } }, ['name', 'glsl']) },
   { name: 'edit_generated_scene',
     description: 'Change the open generated scene a little without rewriting it: replace pieces of its code. Use this for every follow-up ("smaller glows", "warmer lights", "slower water"); resend the whole scene only for a different picture. Read the code first with get_scene (generator.glsl). Each `find` must be copied exactly and match one place only. The result is compiled first; if an edit does not fit or does not compile, nothing changes and you are told why. Sliders, look, colours and sound are kept.',
-    inputSchema: obj({ edits: { type: 'array', description: 'Replacements, applied in order.', items: obj({ find: { type: 'string', description: 'Text exactly as it is in the code, long enough to appear once.' }, replace: { type: 'string' } }, ['find', 'replace']) } }, ['edits']) },
+    inputSchema: obj({ edits: { type: 'array', description: 'Replacements, applied in order.', items: obj({ find: { type: 'string', description: 'Text exactly as it is in the code, long enough to appear once.' }, replace: { type: 'string' } }, ['find', 'replace']) },
+      palette: { type: 'array', items: { type: 'string' }, description: 'The whole new palette, 2 to 16 hex colours, when the edit changes a colour. A colour that is not in the palette cannot show.' } }, ['edits']) },
   { name: 'get_scene', description: 'Return the current scene document. For a generated scene its code is in generator.glsl.', inputSchema: obj({}) },
   { name: 'update_scene',
     description: 'Change the scene with a JSON merge patch: send only the fields to change, e.g. {"dither":{"mode":"atkinson","grid":240},"tone":{"brightness":0.3}}. Arrays replace whole. If anything is out of range nothing changes and every problem is listed.',
@@ -94,7 +95,7 @@ export const TOOLS = [
   { name: 'export_scene',
     description: 'Save the scene to a file. Formats: png (still), gif (loop), video (loop, WebM or MP4 depending on the browser; takes as long as the clip), html (one self-contained page that plays the scene), scene (.vibe.json, reopenable with create_scene and usable in the playground), clip (a 12-second MP4 or WebM made for posting, tall or near square to fit the scene: `caption` types on, the scene plays, the look flips through three dithers; takes 12 seconds).',
     inputSchema: obj({ format: { type: 'string', enum: FORMATS }, path: { type: 'string', description: 'Where to save. The right ending is added. Defaults to the current folder.' },
-      seconds: { type: 'number', description: 'Loop length for gif and video. Defaults to the scene\'s own loop.' }, caption: { type: 'string', description: 'For clip: the sentence the person described the scene with. It is typed on at the top.' }, fps: { type: 'number' }, scale: { type: 'number', description: 'Whole-number enlargement of the pixel grid.' } }, ['format']) },
+      seconds: { type: 'number', description: 'Loop length for gif and video. The ends dissolve into each other, so match it to the main movement (one turn of a beam, one crossing) or a faint second copy shows at the seam.' }, caption: { type: 'string', description: 'For clip: the sentence the person described the scene with. It is typed on at the top.' }, fps: { type: 'number' }, scale: { type: 'number', description: 'Whole-number enlargement of the pixel grid.' } }, ['format']) },
   { name: 'save_project',
     description: 'Save the scene into the person\'s library in the preview tab (kept in that browser on this machine), so it appears under Your projects. Saving again updates it; `copy` saves a separate copy. To get a file on disk use export_scene instead.',
     inputSchema: obj({ name: { type: 'string' }, copy: { type: 'boolean' } }) },
@@ -121,7 +122,17 @@ const failure = (t) => ({ content: [{ type: 'text', text: t }], isError: true })
 const readable = (scene) => (Array.isArray(scene?.effects)
   ? { ...scene, effects: scene.effects.map((e) => { if (e.enabled) return e; const { glsl, ...rest } = e; return rest; }) } : scene);
 /** What a tool that changed the scene sends back. The code of a generated scene is left out: whoever sent it has it. */
-const changed = (scene) => (scene?.generator ? { ...scene, generator: { ...scene.generator, glsl: '(as you sent it; get_scene returns it)' } } : scene);
+const changed = (scene) => {
+  if (!scene) return scene;
+  const out = { ...scene };
+  if (out.generator) out.generator = { ...out.generator, glsl: '(as you sent it; get_scene returns it)' };
+  if (Array.isArray(out.effects)) {
+    const off = out.effects.filter((e) => !e.enabled).map((e) => e.name);
+    out.effects = out.effects.filter((e) => e.enabled);
+    if (off.length) out.effectsThatAreOff = off.join(', ');
+  }
+  return out;
+};
 const sceneReply = (r, note) => (r.ok ? text(`${note}\n${JSON.stringify(readable(r.scene), null, 2)}`) : failure(`Nothing was changed. Fix these and try again:\n${r.errors.join('\n')}`));
 
 /** The released extension, ready to load: nothing to build. */
@@ -138,6 +149,12 @@ export function createMcp(bridge, { cwd = process.cwd(), extension = EXTENSION, 
     const reply = sceneReply(scene, `${note}\nThe picture shows it now, 0.4 s, 18 s and 61 s from now (four moments of a clip). Look at it before you say anything about it.\nMeasured: ${look.notes || 'nothing unusual.'}`);
     reply.content.push({ type: 'image', data: look.base64, mimeType: look.mime });
     return reply;
+  };
+  /** Put new colours on in the same call. Colours that are not valid do not undo the drawing. */
+  const withPalette = async (r, palette) => {
+    if (!r.ok || !Array.isArray(palette)) return { result: r, note: '' };
+    const coloured = await bridge.send('patch', { patch: { palette: { kind: 'custom', colors: palette } } });
+    return coloured.ok ? { result: coloured, note: '' } : { result: r, note: `\nIts palette was not used: ${coloured.errors.join('; ')}` };
   };
   const tools = {
     async create_scene({ path, builtin, look }) {
@@ -177,24 +194,21 @@ export function createMcp(bridge, { cwd = process.cwd(), extension = EXTENSION, 
     },
     async create_generated_scene({ name, glsl, params, look, palette }) {
       if (!String(glsl ?? '').trim()) return failure('Give the scene\'s code in `glsl`: one function `vec4 scene(vec2 uv)`.');
-      let r = await bridge.send('create_generated', { generated: { name: String(name ?? 'Generated scene'), glsl: String(glsl), params: Array.isArray(params) ? params : [] }, ...(look ? { look: String(look) } : {}) });
-      if (r.ok && Array.isArray(palette)) {
-        const coloured = await bridge.send('patch', { patch: { palette: { kind: 'custom', colors: palette } } });
-        if (!coloured.ok) return showing(r, `Generated scene is running, but its palette was not used: ${coloured.errors.join('; ')} Preview: ${bridge.url}`);
-        r = coloured;
-      }
-      return showing(r, `Generated scene is running. Preview: ${bridge.url}`);
+      const r = await bridge.send('create_generated', { generated: { name: String(name ?? 'Generated scene'), glsl: String(glsl), params: Array.isArray(params) ? params : [] }, ...(look ? { look: String(look) } : {}) });
+      const { result, note } = await withPalette(r, palette);
+      return showing(result, `Generated scene is running. Preview: ${bridge.url}${note}`);
     },
-    async edit_generated_scene({ edits }) {
+    async edit_generated_scene({ edits, palette }) {
       if (!Array.isArray(edits) || !edits.length) return failure('Give `edits`: a list of {"find":"text copied from the code","replace":"what to put there"}. Read the code with get_scene first.');
-      return showing(await bridge.send('edit_generated', { edits }), 'Edited; the rest of the scene is untouched.');
+      const { result, note } = await withPalette(await bridge.send('edit_generated', { edits }), palette);
+      return showing(result, `Edited; the rest of the scene is untouched.${note}`);
     },
     async save_project({ name, copy }) {
       const r = await bridge.send('save_project', { name, copy: Boolean(copy) });
       return text(`Saved "${r.name}" to the library (id ${r.id}).`);
     },
     async list_projects() { return text(JSON.stringify(await bridge.send('list_projects'), null, 2)); },
-    async open_project({ id }) { return sceneReply(await bridge.send('open_project', { id: String(id) }), `Project opened. Preview: ${bridge.url}`); },
+    async open_project({ id }) { return showing(await bridge.send('open_project', { id: String(id) }), `Project opened. Preview: ${bridge.url}`); },
     async screenshot({ frames }) {
       if (frames) {
         const f = await bridge.send('frames');

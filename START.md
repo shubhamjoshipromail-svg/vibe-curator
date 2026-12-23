@@ -77,7 +77,7 @@ sliders you gave it. Ask what to change.
 A change to the picture is a small edit, never a rewrite. "Smaller glows" or
 "warmer lights" touches a line or two: read the code with `get_scene`, then
 replace just those lines, all of them in one call. Everything else stays exactly
-as it was. `--file edits.json` is easier than `--json` when the code has quotes.
+as it was. If you change a colour, send the new `palette` in the same call. `--file edits.json` is easier than `--json` when the code has quotes.
 
 ```bash
 node ~/vibe-curator/packages/plugin/bin/vibe-curator.mjs call edit_generated_scene \
@@ -126,9 +126,10 @@ app in this version; say so if they ask for one.
 
 **A clip to post.** `export_scene format=clip caption="<the sentence they gave you>" path=...`
 makes a 12-second video for social feeds: the sentence types on, the scene
-plays, the look flips through three dithers. It takes 12 seconds, and the
-preview tab must be the one in front while it records. Offer it when they
-like what they see.
+plays, the look flips through three dithers, and the last line names this
+project. It takes 12 seconds. For the scene alone, with no words, use
+`format=video` or `gif`, and set `seconds` to one round of the main movement
+(a beam's turn), or a faint second copy shows where the loop closes.
 
 **A file to share.** `export_scene` with `format=gif`, `video` or `scene`
 (a few kilobytes that anyone with Vibe Curator can open and remix).
@@ -158,10 +159,11 @@ elsewhere you convert it to JPEG first.
 A photo starts with a gentle drift. That is the beginning, not the result.
 The answer has a picture of it. See what is in it, and bring those things to life:
 
-1. Try two or three looks and keep the one that suits it. `cinematic` keeps
-   the photo's colours, `dusk` and `moss` recolour it, `bayer-1bit` and
-   `atkinson` are black and white, `neon` traces its outlines, `text` rebuilds
-   it from characters. A dark photo is lifted for you in the looks with a few
+1. Try two or three looks and keep the one that suits it. `cinematic` picks 16
+   colours from the photo; if a small thing that matters loses its colour (a
+   red banner, a green cloak), send your own palette with it in. `dusk` and
+   `moss` recolour it, `bayer-1bit` and `atkinson` are black and white, `neon`
+   traces its outlines, `text` rebuilds it from characters. A dark photo is lifted for you in the looks with a few
    fixed colours; `tone.brightness` changes that.
 2. Put living effects where they belong: `rain` over a sky or a window, `fire`
    on a real flame, `light-flicker` on a lamp. Each takes a `region` you read
@@ -179,6 +181,7 @@ Then sections 3 to 5 apply as they are. Look before you describe.
 
 ## Rules
 
+- One preview tab. Opening its address again starts an empty one that takes over.
 - Never describe a result you have not looked at.
 - One question or one instruction at a time. Wait for the answer.
 - Nothing is uploaded. If they ask, say so plainly: the scene is code that

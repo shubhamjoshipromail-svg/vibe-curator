@@ -106,3 +106,19 @@ test('reads keys from the environment only when sharing is switched on', () => {
   assert.deepEqual(keysFromEnv({ ...env, VIBE_SHARE_KEYS: '1' }), { anthropic: 'a', openai: 'o', gemini: 'g', elevenlabs: 'e' });
   assert.deepEqual(keysFromEnv({ VIBE_SHARE_KEYS: '1', GEMINI_API_KEY: 'gg', GOOGLE_API_KEY: 'g' }), { gemini: 'gg' });
 });
+
+test('the newest preview tab takes over, and the one before it is told to stop', async () => {
+  const { bridge, base } = await start();
+  const poll = (tab) => fetch(base + '/agent/next', { method: 'POST', headers: { ...hdr(bridge), 'X-Vibe-Tab': tab } });
+  const old = poll('one');
+  await new Promise((r) => setTimeout(r, 50));
+  const fresh = poll('two');
+  assert.equal((await old).status, 409);
+  assert.equal((await poll('one')).status, 409, 'it cannot come back');
+  const answer = bridge.send('get_scene');
+  const cmd = await (await fresh).json();
+  assert.equal(cmd.type, 'get_scene');
+  await fetch(base + '/agent/result', { method: 'POST', headers: hdr(bridge), body: JSON.stringify({ id: cmd.id, ok: true, data: 1 }) });
+  assert.equal(await answer, 1);
+  await bridge.close();
+});

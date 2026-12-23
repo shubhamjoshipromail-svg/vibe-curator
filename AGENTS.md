@@ -142,8 +142,9 @@ box and edits in words.
 **The clip for sharing** (`packages/playground/src/clip.ts`, format `clip`) is
 a video, tall or near square to fit the scene, drawn on a 2D canvas around the scene's frames: the sentence the
 scene was drawn from, the scene, three other looks, and where it came from.
-It is recorded in real time by the browser, paced by the clock, so a tab in
-the background records slowly. The page remembers the sentence only while
+It is recorded in real time by the browser, paced by
+`pause` in the engine's `export.ts`, because a hidden page's timers slow to a
+crawl; a recording with too few frames is refused, never saved. The page remembers the sentence only while
 the scene is open (`madeFrom`); it is not a scene field.
 
 **What happens to a new photo.** `alive.ts` gives a still a gentle drift.
@@ -308,7 +309,8 @@ scripts; `tests/manifest.test.ts` checks that.
   above about 480 pixels across.
 - Video export records in real time with the browser's recorder, so the format
   (WebM or MP4) depends on the browser.
-- The plugin drives one preview tab. Two tabs on the same address take turns.
+- The plugin drives one preview tab, the one opened last. It starts empty, and
+  the one before it is disconnected.
 - Only Chromium has been checked by hand. Safari and Firefox are untested.
 - Effects keep their own clock, so a GIF or video loop is seamless for motion
   but not necessarily for an effect.
