@@ -1,0 +1,799 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Vibe Curator</title><style>
+:root{color-scheme:light dark}*{box-sizing:border-box}
+body{margin:0;font:14px var(--font-sans,system-ui,sans-serif);color:light-dark(#1b1a17,#ece6dd);display:flex;flex-direction:column;gap:10px;padding:2px}
+canvas{display:block;width:100%;aspect-ratio:16/9;border-radius:10px;background:#08070c;image-rendering:pixelated}
+.note{margin:0;white-space:pre-line}.note:empty{display:none}.chips{display:flex;flex-wrap:wrap;gap:6px}
+button,input[type=text]{font:inherit;color:inherit;border:1px solid light-dark(#0003,#fff3);border-radius:8px;background:light-dark(#fff8,#fff1);padding:6px 10px}
+button{cursor:pointer}button:hover{background:light-dark(#0001,#fff3)}button[aria-pressed=true]{border-color:#e8794a}
+:focus-visible{outline:2px solid #e8794a;outline-offset:1px}
+.ask{display:flex;gap:6px}.ask input{flex:1;min-width:0}
+.knobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px 16px}.knobs label{display:grid;gap:2px}.field-head{display:flex;justify-content:space-between}.readout{opacity:.65}.knobs input{width:100%;accent-color:#e8794a}
+</style></head><body><script>"use strict";(()=>{var fn=["none","bayer2","bayer4","bayer8","blue-noise","halftone","floyd-steinberg","atkinson"],mn=["motion-cells","edge-echo","tracked-grid"],hn=["rain","fire","light-flicker"],pn=["mood","motion","depth","glow","atmosphere","intensity"];var Me={ambience:{kind:"none",gain:.4},music:{gain:.65},master:{gain:.8}},gn=["living-koi","drifting-cloud","blooming-flower"],dt=4e4,bn=["light","balanced","full"],vn=["mono","ink-paper","greys4","moss4","ember4","dusk8"],ft=/^#[0-9a-fA-F]{6}$/;function X(e){return typeof e=="object"&&e!==null&&!Array.isArray(e)}function Q(e){return typeof e=="string"?JSON.stringify(e):String(e)}function mt(e){let n=[];if(!X(e))return{ok:!1,errors:["scene must be an object"]};let t=(i,d,g,R)=>{(typeof i!="number"||!Number.isFinite(i)||i<g||i>R)&&n.push(`${d} must be a number from ${g} to ${R} (got ${Q(i)})`)},o=(i,d,g,R)=>{(typeof i!="number"||!Number.isInteger(i)||i<g||i>R)&&n.push(`${d} must be a whole number from ${g} to ${R} (got ${Q(i)})`)},r=(i,d,g)=>{(typeof i!="string"||!g.includes(i))&&n.push(`${d} must be one of ${g.join(", ")} (got ${Q(i)})`)};e.version!==1&&n.push(`version must be 1 (got ${Q(e.version)})`);let a=e.source;X(a)?(r(a.kind,"source.kind",["image","video","procedural","generated"]),a.kind==="procedural"&&r(a.ref,"source.ref",gn),typeof a.ref!="string"&&n.push(`source.ref must be text (got ${Q(a.ref)})`)):n.push("source must be an object");let l=(i,d)=>{if(!X(i)){n.push(`${d} must be an object`);return}typeof i.label!="string"&&n.push(`${d}.label must be text (got ${Q(i.label)})`);let{min:g,max:R,value:G}=i;typeof g!="number"||typeof R!="number"||typeof G!="number"||!Number.isFinite(g)||!Number.isFinite(R)||!Number.isFinite(G)?n.push(`${d} needs numeric min, max and value`):(g>R||G<g||G>R)&&n.push(`${d}.value must be between its min ${g} and max ${R} (got ${G})`)},f=e.motion;X(f)?(r(f.kind,"motion.kind",["none","drift","flow"]),t(f.amount,"motion.amount",0,.2),t(f.speed,"motion.speed",0,4)):n.push("motion must be an object");let u=e.effects;Array.isArray(u)?(u.length>16&&n.push(`effects can hold at most 16 entries (got ${u.length})`),u.forEach((i,d)=>{let g=`effects[${d}]`;if(!X(i)){n.push(`${g} must be an object`);return}if(typeof i.name!="string"&&n.push(`${g}.name must be text (got ${Q(i.name)})`),typeof i.glsl!="string"&&n.push(`${g}.glsl must be text (got ${Q(i.glsl)})`),typeof i.enabled!="boolean"&&n.push(`${g}.enabled must be true or false (got ${Q(i.enabled)})`),t(i.intensity,`${g}.intensity`,0,1),!Array.isArray(i.params)){n.push(`${g}.params must be a list`);return}i.params.length>4&&n.push(`${g}.params can hold at most 4 entries (got ${i.params.length})`),i.params.forEach((R,G)=>l(R,`${g}.params[${G}]`))})):n.push("effects must be a list");let p=X(a)&&a.kind==="generated",s=e.generator;if(p){X(s)?(typeof s.glsl!="string"?n.push(`generator.glsl must be text (got ${Q(s.glsl)})`):s.glsl.length>dt&&n.push(`generator.glsl can be at most ${dt} characters (got ${s.glsl.length})`),Array.isArray(s.params)?(s.params.length>4&&n.push(`generator.params can hold at most 4 entries (got ${s.params.length})`),s.params.forEach((d,g)=>l(d,`generator.params[${g}]`))):n.push("generator.params must be a list")):n.push('generator must be an object with glsl and params when source.kind is "generated"');let i=d=>Array.isArray(d)&&d.some(g=>X(g)&&g.enabled===!0);i(e.treatments)&&n.push("treatments need a picture, clip or built-in scene; a generated scene draws its own movement"),i(e.living)&&n.push("living effects need a picture, clip or built-in scene; a generated scene draws its own movement")}else s!==void 0&&n.push('generator is only used when source.kind is "generated"');let c=e.dither;X(c)?(r(c.mode,"dither.mode",fn),o(c.grid,"dither.grid",16,1024),t(c.strength,"dither.strength",0,1),t(c.animate,"dither.animate",0,1),t(c.cell,"dither.cell",2,32),t(c.angle,"dither.angle",0,180)):n.push("dither must be an object");let m=e.palette;if(!X(m))n.push("palette must be an object");else if(m.kind==="preset")r(m.name,"palette.name",vn);else if(m.kind==="custom"){let i=m.colors;Array.isArray(i)?((i.length<2||i.length>16)&&n.push(`palette.colors needs 2 to 16 colours (got ${i.length})`),i.forEach((d,g)=>{(typeof d!="string"||!ft.test(d))&&n.push(`palette.colors[${g}] must look like #rrggbb (got ${Q(d)})`)})):n.push("palette.colors must be a list")}else m.kind==="auto"?o(m.count,"palette.count",2,16):n.push(`palette.kind must be one of preset, custom, auto (got ${Q(m.kind)})`);let h=(i,d)=>{(typeof i!="string"||!ft.test(i))&&n.push(`${d} must be a colour like "#a1b2c3" (got ${Q(i)})`)},v=(i,d)=>{typeof i!="boolean"&&n.push(`${d} must be true or false (got ${Q(i)})`)},x=(i,d,g,R)=>{if(i!==void 0){if(!Array.isArray(i)){n.push(`${d} must be a list`);return}i.length>g&&n.push(`${d} can hold at most ${g} entries (got ${i.length})`),i.forEach((G,k)=>X(G)?R(G,`${d}[${k}]`):n.push(`${d}[${k}] must be an object`))}};if(x(e.treatments,"treatments",4,(i,d)=>{r(i.kind,`${d}.kind`,mn),v(i.enabled,`${d}.enabled`),t(i.cellSize,`${d}.cellSize`,4,48),t(i.trail,`${d}.trail`,.05,4),t(i.glow,`${d}.glow`,0,1),t(i.density,`${d}.density`,0,1),t(i.response,`${d}.response`,0,3),h(i.color,`${d}.color`),t(i.sourceVisibility,`${d}.sourceVisibility`,0,1)}),x(e.living,"living",8,(i,d)=>{if(r(i.kind,`${d}.kind`,hn),v(i.enabled,`${d}.enabled`),t(i.intensity,`${d}.intensity`,0,1),t(i.speed,`${d}.speed`,0,4),i.color!==void 0&&h(i.color,`${d}.color`),!X(i.region))n.push(`${d}.region must be an object with x, y, width and height`);else for(let g of["x","y","width","height"])t(i.region[g],`${d}.region.${g}`,0,1);i.mask!==void 0&&(!Array.isArray(i.mask)||i.mask.length<3||i.mask.length>64?n.push(`${d}.mask must be a list of 3 to 64 points`):i.mask.forEach((g,R)=>{X(g)?(t(g.x,`${d}.mask[${R}].x`,0,1),t(g.y,`${d}.mask[${R}].y`,0,1)):n.push(`${d}.mask[${R}] must be an object with x and y`)}))}),e.feel!==void 0){let i=e.feel;if(!X(i))n.push("feel must be an object");else for(let d of pn)t(i[d],`feel.${d}`,0,1)}if(e.audio!==void 0){let i=e.audio;!X(i)||!X(i.ambience)||!X(i.music)||!X(i.master)?n.push("audio must be an object with ambience, music and master"):(r(i.ambience.kind,"audio.ambience.kind",["none","rain","wind","fire","room","water"]),t(i.ambience.gain,"audio.ambience.gain",0,1),t(i.music.gain,"audio.music.gain",0,1),t(i.master.gain,"audio.master.gain",0,1))}if(e.quality!==void 0&&r(e.quality,"quality",bn),e.tone!==void 0){let i=e.tone;X(i)?(t(i.brightness,"tone.brightness",-1,1),t(i.contrast,"tone.contrast",-1,1)):n.push("tone must be an object")}return n.length?{ok:!1,errors:n}:{ok:!0,scene:e}}function He(e){return{version:1,source:e,motion:{kind:"none",amount:.03,speed:.75},effects:[],dither:{mode:"bayer4",grid:320,strength:1,animate:0,cell:6,angle:45},palette:{kind:"preset",name:"mono"},tone:{brightness:0,contrast:0}}}function Ae(e){if(!/^#[0-9a-fA-F]{6}$/.test(e))throw new Error(`Not a #rrggbb colour: ${e}`);let n=parseInt(e.slice(1),16);return[n>>16&255,n>>8&255,n&255]}function $e(e){return"#"+e.map(n=>Math.max(0,Math.min(255,Math.round(n))).toString(16).padStart(2,"0")).join("")}function te(e){return e<=.04045?e/12.92:Math.pow((e+.055)/1.055,2.4)}function yn(e,n,t){return xn(te(e),te(n),te(t))}function xn(e,n,t){let o=Math.cbrt(.4122214708*e+.5363325363*n+.0514459929*t),r=Math.cbrt(.2119034982*e+.6806995451*n+.1073969566*t),a=Math.cbrt(.0883024619*e+.2817188376*n+.6299787005*t);return[.2104542553*o+.793617785*r-.0040720468*a,1.9779984951*o-2.428592205*r+.4505937099*a,.0259040371*o+.7827717662*r-.808675766*a]}function de(e){return yn(e[0]/255,e[1]/255,e[2]/255)}var ze={mono:["#000000","#ffffff"],"ink-paper":["#1b1a17","#f2ead8"],greys4:["#000000","#555555","#aaaaaa","#ffffff"],moss4:["#0f2a1d","#2f5d3a","#7fa650","#d7e8a0"],ember4:["#1a0f1f","#7a1f3d","#e2622b","#ffd9a0"],dusk8:["#0d0b1e","#2a1f4e","#5a2d82","#b0408c","#f26a5b","#f9b26a","#fde9b8","#ffffff"]},wn=16384;function Pe(e,n){let t=de(e),o=de(n);return(t[0]-o[0])**2+(t[1]-o[1])**2+(t[2]-o[2])**2}function ht(e,n){let t=(e[0]+e[1]+e[2])/3,o=(n[0]+n[1]+n[2])/3,r=0;for(let a=0;a<3;a++)r+=(e[a]-t-(n[a]-o))**2;return r}function kn(e,n){let t=e.slice(),o=28**2,r=20**2,a=Math.max(2,n.length*.003),l=[];for(let f=Math.floor(e.length/4);f>0;f--){let u=n.map(h=>({p:h,d:Math.min(...t.map(v=>ht(h,v)))})).filter(h=>h.d>o).sort((h,v)=>v.d-h.d),p=[];for(let h=0;h<Math.min(u.length,400)&&(p=u.filter(v=>ht(v.p,u[h].p)<r&&Pe(v.p,u[h].p)<60**2).map(v=>v.p),!(p.length>=a));h+=Math.max(1,Math.floor(Math.min(u.length,400)/24)))p=[];if(!p.length)break;let s=-1,c=1/0;for(let h=0;h<t.length;h++)for(let v=h+1;v<t.length;v++){if(l.includes(t[h])||l.includes(t[v]))continue;let x=Pe(t[h],t[v]);x<c&&(c=x,s=v)}if(s<0)break;let m=[0,1,2].map(h=>Math.round(p.reduce((v,x)=>v+x[h],0)/p.length));t.splice(s,1,m),l.push(m)}return t}function Sn(e,n){let t=e.width*e.height,o=Math.max(1,Math.ceil(t/wn)),r=[];for(let c=0;c<t;c+=o){let m=c*4,h=e.data[m+3]/255;r.push([Math.round(e.data[m]*h),Math.round(e.data[m+1]*h),Math.round(e.data[m+2]*h)])}let a=c=>{let m=0,h=0;for(let v=0;v<3;v++){let x=255,i=0;for(let d of c)d[v]<x&&(x=d[v]),d[v]>i&&(i=d[v]);i-x>m&&(m=i-x,h=v)}return{widest:m,channel:h}},l=r.length?[r]:[];for(;l.length&&l.length<n;){let c=-1,m={widest:0,channel:0};if(l.forEach((i,d)=>{let g=a(i);g.widest>m.widest&&(c=d,m=g)}),c<0)break;let h=l[c],v=m.channel;h.sort((i,d)=>i[v]-d[v]);let x=h.length>>1;for(;x>1&&h[x][v]===h[x-1][v]&&h[x][v]!==h[0][v];)x--;h[x][v]===h[0][v]&&(x=h.findIndex(i=>i[v]!==h[0][v])),l.splice(c,1,h.slice(0,x),h.slice(x))}let f=new Set,u=[];for(let c of l){let m=[0,0,0];for(let x of c)m[0]+=x[0],m[1]+=x[1],m[2]+=x[2];let h=[Math.round(m[0]/c.length),Math.round(m[1]/c.length),Math.round(m[2]/c.length)],v=$e(h);f.has(v)||(f.add(v),u.push(h))}let p=[0,0,0],s=[255,255,255];return u.length===0?[p,s]:(u.length===1&&u.push(Pe(u[0],p)>=Pe(u[0],s)?p:s),u.length>=6?kn(u,r):u)}function ve(e,n){return e.kind==="custom"?e.colors.map(Ae):e.kind==="auto"?n?Sn(n,e.count):ze.mono.map(Ae):(ze[e.name]??ze.mono).map(Ae)}function pt(e){let n=[...e].sort((t,o)=>de(t)[0]-de(o)[0]);return Array.from({length:8},(t,o)=>n[Math.round(o*(n.length-1)/7)])}var En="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",Le=Uint8Array.from(atob(En),e=>e.charCodeAt(0));function gt(e){let n=2,t=[0,2,3,1];for(;n<e;){let o=new Array(n*n*4),r=n*2;for(let a=0;a<n;a++)for(let l=0;l<n;l++){let f=4*t[a*n+l];o[a*r+l]=f,o[a*r+l+n]=f+2,o[(a+n)*r+l]=f+3,o[(a+n)*r+l+n]=f+1}t=o,n=r}return Float32Array.from(t,o=>(o+.5)/(e*e))}function qe(e,n){return Math.floor(e*24*n)}function bt(e){let n=(t,o)=>(t%o+o)%o;return{x:n(7*n(e,64),64),y:n(13*n(e,64),64),cells:.37*n(e,4096)}}var Ce=.2126,Ie=.7152,Fe=.0722,Tn=e=>e<0?0:e>1?1:e,je=Float32Array.from({length:256},(e,n)=>te(n/255));function Rn(e,n){let t=e.width*e.height,o=new Float32Array(t*3),r=e.data;for(let s=0;s<t;s++){let c=s*4;if(r[c+3]===255)o[s*3]=je[r[c]],o[s*3+1]=je[r[c+1]],o[s*3+2]=je[r[c+2]];else{let m=r[c+3]/255;o[s*3]=te(r[c]/255*m),o[s*3+1]=te(r[c+1]/255*m),o[s*3+2]=te(r[c+2]/255*m)}}let a=n.length,l=new Float32Array(a*3),f=new Float32Array(a*3),u=new Float32Array(a);n.forEach((s,c)=>{let m=te(s[0]/255),h=te(s[1]/255),v=te(s[2]/255);l.set([m,h,v],c*3),f.set(de(s),c*3),u[c]=Ce*m+Ie*h+Fe*v});let p={width:e.width,height:e.height,data:new Uint8ClampedArray(t*4)};return{n:t,lin:o,count:a,palLin:l,palLab:f,palLum:u,out:p}}function Mn(e,n,t){e.data[n*4]=t[0],e.data[n*4+1]=t[1],e.data[n*4+2]=t[2],e.data[n*4+3]=255}var ye={dark:0,light:0,q:0,nearestIsDark:!0};function An(e,n,t,o){let{palLab:r,palLin:a,palLum:l,count:f}=e,u=0,p=0;if(f===2&&l[0]!==l[1]){Pn(e,n,t,o);return}let s=Math.cbrt(.4122214708*n+.5363325363*t+.0514459929*o),c=Math.cbrt(.2119034982*n+.6806995451*t+.1073969566*o),m=Math.cbrt(.0883024619*n+.2817188376*t+.6299787005*o),h=.2104542553*s+.793617785*c-.0040720468*m,v=1.9779984951*s-2.428592205*c+.4505937099*m,x=.0259040371*s+.7827717662*c-.808675766*m,i=1/0;for(let g=0;g<f;g++){let R=h-r[g*3],G=v-r[g*3+1],k=x-r[g*3+2],N=R*R+G*G+k*k;N<i&&(i=N,u=g)}p=u;let d=1/0;for(let g=0;g<f;g++){let R=a[g*3]-a[u*3],G=a[g*3+1]-a[u*3+1],k=a[g*3+2]-a[u*3+2];if(R*R+G*G+k*k===0)continue;let N=h-r[g*3],B=v-r[g*3+1],w=x-r[g*3+2],A=N*N+B*B+w*w;A<d&&(d=A,p=g)}We(e,u,p,n,t,o)}function We(e,n,t,o,r,a){let{palLin:l,palLum:f}=e,u=f[t]>=f[n],p=u?n:t,s=u?t:n,c=l[p*3],m=l[p*3+1],h=l[p*3+2],v=l[s*3]-c,x=l[s*3+1]-m,i=l[s*3+2]-h,d=Ce*v*v+Ie*x*x+Fe*i*i;ye.dark=p,ye.light=s,ye.nearestIsDark=u,ye.q=d>0?Tn((Ce*(o-c)*v+Ie*(r-m)*x+Fe*(a-h)*i)/d):0}function Pn(e,n,t,o){let{palLab:r}=e,a=Math.cbrt(.4122214708*n+.5363325363*t+.0514459929*o),l=Math.cbrt(.2119034982*n+.6806995451*t+.1073969566*o),f=Math.cbrt(.0883024619*n+.2817188376*t+.6299787005*o),u=.2104542553*a+.793617785*l-.0040720468*f,p=1.9779984951*a-2.428592205*l+.4505937099*f,s=.0259040371*a+.7827717662*l-.808675766*f,c=(u-r[0])**2+(p-r[1])**2+(s-r[2])**2;(u-r[3])**2+(p-r[4])**2+(s-r[5])**2<c?We(e,1,0,n,t,o):We(e,0,1,n,t,o)}var Ln={"floyd-steinberg":[1,0,7/16,-1,1,3/16,0,1,5/16,1,1,1/16],atkinson:[1,0,1/8,2,0,1/8,-1,1,1/8,0,1,1/8,1,1,1/8,0,2,1/8]};function vt(e,n,t,o){let r=Rn(e,n),{lin:a,palLin:l,count:f,out:u,n:p}=r,s=Ln[t],c=new Float32Array(p*3),m=e.width,h=e.height;for(let v=0;v<h;v++)for(let x=0;x<m;x++){let i=v*m+x;An(r,a[i*3],a[i*3+1],a[i*3+2]);let d=ye.dark*3,g=ye.light*3,R=ye.q,G=l[d]+R*(l[g]-l[d])+c[i*3],k=l[d+1]+R*(l[g+1]-l[d+1])+c[i*3+1],N=l[d+2]+R*(l[g+2]-l[d+2])+c[i*3+2],B=0,w=1/0;for(let T=0;T<f;T++){let L=G-l[T*3],U=k-l[T*3+1],P=N-l[T*3+2],O=Ce*L*L+Ie*U*U+Fe*P*P;O<w&&(w=O,B=T)}Mn(u,i,n[B]);let A=(G-l[B*3])*o,I=(k-l[B*3+1])*o,C=(N-l[B*3+2])*o;for(let T=0;T<s.length;T+=3){let L=x+s[T],U=v+s[T+1];if(L<0||L>=m||U>=h)continue;let P=(U*m+L)*3;c[P]+=A*s[T+2],c[P+1]+=I*s[T+2],c[P+2]+=C*s[T+2]}}return u}var bo=["You write GLSL ES 3.0-syntax fragment-shader effects for an ambient desktop-background renderer.","The user describes an effect in plain language; you return the code.","","You write exactly one function, plus any helpers it needs:","","    vec4 effect(vec2 uv, vec4 src)","","- uv is the texture coordinate, 0..1, and uv.y = 0 is the TOP. It is a place on the screen, so to","  attach something to a spot in a photo, set motion.kind to none; drift moves the photo under it.","- src is the already-composited scene colour at uv (premultiplied alpha).","- Return the modified colour, also premultiplied.","","You may NOT define main(), declare uniforms, or use preprocessor directives.","The harness supplies all of that and inserts your code into it verbatim.","","The harness already declares these, ready to use:","","    uniform sampler2D uTexture;   // the scene; prefer the src argument","    uniform float uTime;          // seconds since session start, always rising","    uniform vec2  uResolution;    // render size in pixels","    uniform float uEnergy;        // session arc energy, 0..1","    uniform float uIntensity;     // the user's Intensity slider, 0..1","    uniform float uP0, uP1, uP2, uP3;  // your own tunable knobs","    uniform mat4  uPaletteLo/Hi;  // scene colour ramp \u2014 use palette(), not these","    uniform vec4  uAudioLo/Hi;    // spectrum \u2014 use audio(), not these","","    vec3  palette(int i)   // ramp colour, index 0..7 (dark -> light)","    float audio(int i)     // spectrum band, index 0..7, 0..1","    // audio() is live once the scene's sound is started (0 = bass .. 7 = treble) and 0 before,","    // so add it on top of motion driven by uTime; never make it the only thing that moves.","    float hash11(float), hash21(vec2), noise21(vec2)","","HARD CONSTRAINTS \u2014 violating these gets your code rejected before it compiles:","- No while loops and no do loops. GPU hangs take the whole tab down.","- Write every loop exactly as: for (int i = 0; i < N; i++) { ... } with N a whole number, at most 64 steps,","  braces around the body, and the counter never changed inside it. Float loops are not accepted.","- All loop counts in the effect multiplied together must not exceed 4096.","- No uniform declarations, no main(), and no line starting with # of any kind.","","STYLE:","- This runs behind someone working, for hours. Subtle beats spectacular.","  Prefer low-amplitude, slow, non-repeating motion over strobing or fast cycles.","- Explicit intent overrides that ambient default. If the user asks for bold,","  psychedelic, kaleidoscopic, fractal, acid, trippy, or full-screen motion,","  make the transformation clearly visible while still avoiding rapid flashes.","- Drive motion from uTime and scale amplitude by uEnergy so the effect settles","  as the session does.","- Take colour from palette() rather than inventing hex values. That is what","  keeps a generated effect looking like it belongs to the scene it lands on.","- Never fully replace src unless the user explicitly asks for that; an effect","  that erases the scene underneath is almost never what was wanted.","","MAKE IT TUNABLE \u2014 this is what turns a one-off generation into a usable tool:","- Multiply your overall effect strength by uIntensity so the global Intensity","  slider works without you doing anything special.","- Expose 2 to 4 of the effect's most expressive qualities as uP0..uP3, and",'  describe each in the params list with a human label ("Drift Speed", "Ripple','  Scale", "Bloom"), a sensible min/max, and a good default in value.',"- Use them in the shader. A declared-but-unused knob is a dead slider.",'- Pick qualities someone would actually want to change. Not "constant 3".',"","Return the function in the glsl field. Put a one-line human description in","notes, and a short kebab-case identifier in name."].join(`
+`),Cn=["CHECK THE PHYSICS. These are the mistakes that make a scene look wrong at a glance:","- Gravity. Rain, snow, leaves and ash fall DOWN: p.y of a drop gets smaller as uTime grows. For a","  repeating falling pattern that is fract(p.y * k + uTime * speed), PLUS time. Smoke, sparks,","  bubbles and lanterns rise: MINUS time. Before you return, follow one drop through your own maths.","- Water reflects by mirror, and only by mirror. Write everything above the waterline as a function","  vec3 world(vec2 q). For a pixel at depth d below the line, the colour is world() at the point","  the same distance ABOVE the line (q.y = line + d * 1.0 to 1.6), with q.x nudged by small ripples","  that grow with d, then dimmed and tinted by the water. So the reflection of a light sits directly","  below that light as a broken vertical streak. Never paint a glow, beam or shape onto water by","  hand at the place it has in the sky.","- Draw whatever is in front of the water (rain, birds, a boat, rocks in the foreground) AFTER the","  reflection and in screen coordinates p, or it gets mirrored too and runs backwards down there.","- One light. Decide where it is and keep to it: faces toward it are lighter, shadows fall away from","  it, glow fades with distance from it. A beam starts at its source and widens away from it.","- Depth. Far things are smaller, slower, paler and lower in contrast. Near things are larger,","  faster and darker or sharper. Nothing changes size while crossing unless it comes nearer.","- Edges. Anything that travels enters and leaves outside the picture and wraps where nobody can","  see. Nothing pops into view, and no seam or straight cut line shows where two parts meet.","- The subject stays. Whatever the person asked for is in the picture at every moment, for hours.","  If it travels, have it circle, turn back, or be followed by the next one before it has gone;","  a train, whale or bird that crosses and leaves an empty scene for half a minute is a fault.","- Fill the frame. The subject takes a third of the picture or more, no large area is flat and","  empty, and it is never so dark that the subject is lost. Night scenes still need light."].join(`
+`),In=`
+const float FISH_SIZE = 0.08; // how large the smallest fish is
+const float TAIL_SWING = 0.22; // how far the tail swings as it swims
+const float SWIM_SPEED = 0.10; // how fast the slowest fish circles
+
+float fbm(vec2 p) {
+  float a = 0.5, v = 0.0;
+  for (int i = 0; i < 4; i++) { v += a * noise21(p); p = p * 2.03 + vec2(17.0, 9.0); a *= 0.5; }
+  return v;
+}
+
+// Fish i at time t. Returns the distance to its body; l is the point in the fish's own space
+// (l.x runs tail -1 to nose +1), so markings drawn with l bend with the fish.
+float fish(vec2 p, float i, float t, out vec2 l) {
+  float h = hash11(i * 7.31 + 1.0), g = hash11(i * 3.17 + 5.0);
+  float a = t * (SWIM_SPEED + 0.07 * h) + h * 6.283;
+  vec2 c = vec2(cos(a) * (0.40 + 0.25 * g), sin(a) * (0.20 + 0.12 * h) + 0.06 * cos(a * 1.7));
+  float b = a + 0.03;
+  vec2 ahead = vec2(cos(b) * (0.40 + 0.25 * g), sin(b) * (0.20 + 0.12 * h) + 0.06 * cos(b * 1.7));
+  vec2 dir = normalize(ahead - c);
+  float size = FISH_SIZE + 0.05 * g;
+  vec2 q = p - c;
+  l = vec2(dot(q, dir), dot(q, vec2(-dir.y, dir.x))) / size;
+  // The swimming wave: travels head to tail and grows toward the tail.
+  float back = smoothstep(0.7, -1.8, l.x);
+  l.y += sin(l.x * 2.6 + t * 4.0 + i * 2.1) * TAIL_SWING * back * back;
+  float x = clamp(l.x, -1.0, 1.0);
+  float w = 0.29 * sqrt(max(0.0, 1.0 - x * x)) * mix(0.42, 1.0, smoothstep(-1.0, 0.25, x)) + 0.035;
+  float body = length(vec2(l.x - x, max(abs(l.y) - w, 0.0))) + min(abs(l.y) - w, 0.0);
+  float u = clamp((-0.92 - l.x) / 0.85, 0.0, 1.0);
+  float tail = max(abs(l.y) - (0.07 + 0.40 * u), max(-0.92 - l.x - 0.85, l.x + 0.92));
+  return min(body, tail) * size;
+}
+
+vec4 scene(vec2 uv) {
+  vec2 p = vec2((uv.x - 0.5) * uResolution.x / uResolution.y, 0.5 - uv.y);
+  float px = 1.5 / uResolution.y;
+  float t = uTime * uP1;
+  // Far layer: a mottled floor, darker at the edges.
+  vec3 col = mix(vec3(0.015, 0.085, 0.10), vec3(0.05, 0.25, 0.26), fbm(p * 3.0 + 4.0)) * (1.0 - 0.55 * dot(p, p));
+  vec2 l;
+  // Shadows first, offset away from a light at the upper left, so no fish shadows another.
+  for (int i = 0; i < 6; i++) {
+    if (float(i) < uP0) { col *= 1.0 - 0.45 * smoothstep(0.02, -0.01, fish(p - vec2(0.018, -0.026), float(i), t, l)); }
+  }
+  for (int i = 0; i < 6; i++) {
+    if (float(i) < uP0) {
+      float d = fish(p, float(i), t, l);
+      float blot = noise21(l * vec2(1.7, 2.6) + float(i) * 13.0);
+      vec3 skin = mix(vec3(0.96, 0.93, 0.86), vec3(0.95, 0.36, 0.08), smoothstep(0.42, 0.52, blot));
+      skin *= 1.08 - 0.45 * pow(abs(l.y) / 0.3, 2.0);                                              // rounded back
+      skin = mix(skin, vec3(0.06), smoothstep(0.05, 0.03, length(vec2(l.x - 0.70, abs(l.y) - 0.14))));  // eyes
+      col = mix(col, skin, smoothstep(px, -px, d));
+    }
+  }
+  // Near layer: light on the water, two noises sliding against each other.
+  float c1 = fbm(p * 2.6 + vec2(t * 0.05, -t * 0.03)), c2 = fbm(p * 2.6 + vec2(-t * 0.04, t * 0.045) + 7.0);
+  col += vec3(0.55, 0.85, 0.75) * pow(1.0 - abs(c1 - c2) * 2.2, 9.0) * 0.45 * uP2 * (0.7 + 0.5 * uEnergy);
+  return vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`.trim(),vo=["You write a complete animated picture as one GLSL ES 3.0 function. There is no photo underneath:","every pixel is yours. The result is then dithered into a small grid of pixels in a short palette,","so you are making living pixel art, not a film frame.","","    vec4 scene(vec2 uv)","","- uv is 0..1 across the picture, and uv.y = 0 is the TOP, which is upside down from what shader","  code usually assumes. So make this the FIRST line of scene() and draw everything with p:","      vec2 p = vec2((uv.x - 0.5) * uResolution.x / uResolution.y, 0.5 - uv.y);","  Now p.y is UP, like a graph: the top edge is +0.5, the bottom -0.5, the centre (0, 0), and p.x","  runs from -aspect/2 to +aspect/2. Every formula you know from other shaders works unchanged.","- Return the colour, alpha 1.0.","","The harness already declares these. Do not declare uniforms, main(), or any line with #.","","    uniform float uTime;          // seconds, always rising","    uniform vec2  uResolution;    // size in pixels of the picture you are drawing","    uniform float uEnergy;        // slow 0..1 swell; follows the sound once it is started","    uniform float uP0, uP1, uP2, uP3;  // your sliders, described in params","    vec3  palette(int i)   // the palette the picture is reduced to. Rarely useful here; see Colour","    float audio(int i)     // sound spectrum band 0..7, each 0..1; all 0 until sound is started","    float hash11(float), hash21(vec2), noise21(vec2)   // value noise, 0..1","","HARD LIMITS, checked before your code compiles:","- No while or do loops. Every loop is exactly: for (int i = 0; i < N; i++) { ... } with N a whole","  number of at most 64, braces around the body, and the counter never changed inside it.","- Every loop count in your code multiplied together must not exceed 4096, nested or not. A 4-step","  noise, 7 fish, 6 tentacles each and 16 specks is 4 x 7 x 6 x 16 = 2688. Keep loops few and short.","- GLSL keeps many ordinary words for itself. Do not name anything patch, sample, filter, input,","  output, active, common, half, flat, smooth, fixed, layout, resource, partition, cast or packed.","","WHAT MAKES ONE GOOD. Most first attempts are a blob on a gradient. Do better:","- Draw things, not noise. Build each subject from signed distances (circle, capsule, tapered","  segment, smooth union with smin) so it has a readable silhouette: a fish is a tapered body, a","  forked tail that swings, two fins and an eye. A flower is petals laid out by angle around a","  centre, each one a shaped distance, opening as a 0..1 bloom value rises.","- Animate the anatomy, not just the position. A fish bends: offset the body sideways by a sine","  wave that travels from head to tail and is larger at the tail. A petal unfolds from its base.","  Clouds change shape as they drift. Something that only slides looks like a sticker.","- Give each of many things its own life from a hash of its index: its own speed, phase, size,","  depth and colour. Never let two move in step.","- Layer for depth: a far layer (slow, dim, small), a middle layer with the subject, and a near","  layer (fast, large, soft or dark). Three layers read as a place; one reads as a diagram.","- Light it. Pick a light direction and keep to it: a lighter top edge, a darker belly, a soft","  shadow under things, a glow around what is bright. Use the distance field for an edge highlight.","- Edges: smoothstep across about one pixel (1.5 / uResolution.y), never a hard step.","- Design for the dither. Large shapes and strong differences in brightness survive any grid and","  palette, down to 200 pixels and four colours; hairlines, tiny text and subtle gradients turn to mud. Aim for a clear","  dark, a clear light and one or two tones between. Check the screenshot at the real grid.","- Colour: Return real colours of your own, chosen like a painter: a dark, a light, two or three","  related hues and one accent. Do NOT build the picture from palette(): by default the palette is","  picked FROM your picture, so a picture made of palette() comes out grey. Not a rainbow either.","  If the colours that matter still come out dull, or you recolour a light later, set your own with","  update_scene: palette {kind: custom, colors: 8 to 16 hex}, darks to lights plus each accent.","- Motion is for hours of looking. Slow, continuous, never repeating on a short obvious cycle:","  mix two or three sine waves with unrelated periods, or drive paths with noise21 of time.","  No flashing, no fast strobing.","- Something should always be moving, and nothing should ever jump. When a cycle restarts (a","  flower that blooms again), fade or reverse into it.",'- Expose two to four sliders people will actually want ("Fish", "Current", "Bloom speed",','  "Depth of water") and use every one of them. Use uEnergy and audio() only to add to motion',"  that already exists.","- Name your numbers. Every size, speed, count, brightness and position a person might want to","  change later goes at the top, one per line, with a comment saying what it is:","      const float GLOW_SIZE = 0.03; // how wide each firefly's glow is","  and the code uses the name. The page turns each one into a slider and each vec3(r, g, b)","  colour into a swatch, so a person can adjust the scene without anything being rewritten.","  Six to twelve named numbers is right. Write colours as plain vec3 literals, 0 to 1.","",...Cn.split(`
+`),"","A WORKED EXAMPLE, to show the level expected: not to copy. Note the body that bends, the shadow","drawn before the fish, the light that never repeats, and that every slider is used.","",...In.split(`
+`).map(e=>`    ${e}`),"    // end of example","","Return the code in glsl, the sliders in params (label, min, max, value), and a short name."].join(`
+`);var Fn=`// Rebuilds the picture from characters. Each character is a 5x5 bitmap packed
+// into an integer; darker cells get sparser characters. Pair it with a dither
+// grid of Columns x 12, two pixels to each dot of a character, so they stay crisp.
+float glyphBit(int n, vec2 c) {
+  ivec2 q = ivec2(floor(c * 6.0));
+  if (q.x > 4 || q.y > 4) { return 0.0; }
+  int a = (4 - q.x) + 5 * (4 - q.y);
+  return float((n >> a) & 1);
+}
+vec4 effect(vec2 uv, vec4 src) {
+  float cols = floor(uP0);
+  vec2 cell = vec2(1.0 / cols, (1.0 / cols) * uResolution.x / uResolution.y);
+  vec2 id = floor(uv / cell);
+  vec2 inCell = fract(uv / cell);
+  vec3 c = texture(uTexture, (id + 0.5) * cell).rgb;
+  float g = pow(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1.0 - uP1 * 0.6);
+  int n = 0;
+  if (g > 0.03) { n = 4096; }
+  if (g > 0.08) { n = 65600; }
+  if (g > 0.15) { n = 332772; }
+  if (g > 0.24) { n = 15255086; }
+  if (g > 0.35) { n = 23385164; }
+  if (g > 0.48) { n = 15252014; }
+  if (g > 0.62) { n = 13199452; }
+  if (g > 0.78) { n = 11512810; }
+  vec3 ink = mix(vec3(1.0), c / max(0.08, max(c.r, max(c.g, c.b))), uP2);
+  // The letters carry light as well as shape, or a photo turns into one flat wall of type.
+  vec3 text = ink * glyphBit(n, inCell) * mix(1.0, 0.18 + 0.95 * smoothstep(0.05, 0.85, g), uP3);
+  return vec4(mix(src.rgb, text, uIntensity), src.a);
+}`,Gn=`// Traces the picture's edges in light on a dark ground.
+float lum(vec2 p) { return dot(texture(uTexture, p).rgb, vec3(0.2126, 0.7152, 0.0722)); }
+vec4 effect(vec2 uv, vec4 src) {
+  vec2 d = uP1 / uResolution;
+  float gx = lum(uv + vec2(d.x, 0.0)) - lum(uv - vec2(d.x, 0.0));
+  float gy = lum(uv + vec2(0.0, d.y)) - lum(uv - vec2(0.0, d.y));
+  // Fine texture (stone, grass, hair) is edges everywhere. Compare each edge with how busy its
+  // surroundings are, so outlines glow and texture stays dark.
+  float busy = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.7854;
+    busy += abs(lum(uv + vec2(cos(a), sin(a)) * d * 5.0) - lum(uv + vec2(cos(a), sin(a)) * d * 7.0));
+  }
+  float edge = smoothstep(0.04, 0.34, (length(vec2(gx, gy)) - busy * 0.16) * uP0);
+  float pulse = 0.85 + 0.15 * sin(uTime * 1.3 + uv.y * 6.0) + audio(1) * 0.6;
+  vec3 hue = src.rgb / max(0.12, max(src.r, max(src.g, src.b)));
+  vec3 neon = hue * edge * pulse * 1.6 + src.rgb * uP2;
+  return vec4(mix(src.rgb, clamp(neon, 0.0, 1.0), uIntensity), src.a);
+}`,Nn=`// Breathes with the scene's sound: bass swells the light, treble adds sparkle.
+// With sound off it follows the slow built-in swell instead.
+vec4 effect(vec2 uv, vec4 src) {
+  float bass = max(audio(0), audio(1));
+  float air = max(audio(5), audio(6));
+  float r = length(uv - 0.5);
+  float swell = (bass * uP0 + (uEnergy - 0.5) * 0.3) * smoothstep(0.9, 0.1, r);
+  float spark = step(0.985 - air * 0.05 * uP1, hash21(floor(uv * 180.0) + floor(uTime * 12.0))) * air * uP1;
+  vec3 c = src.rgb * (1.0 + swell) + spark;
+  return vec4(mix(src.rgb, clamp(c, 0.0, 1.0), uIntensity), src.a);
+}`,yt=[{name:"text mosaic",glsl:Fn,intensity:1,enabled:!1,params:[{label:"Columns",min:40,max:120,value:80},{label:"Lift shadows",min:0,max:1,value:.5},{label:"Colour",min:0,max:1,value:0},{label:"Light in the letters",min:0,max:1,value:1}]},{name:"neon edges",glsl:Gn,intensity:1,enabled:!1,params:[{label:"Sensitivity",min:.5,max:8,value:3},{label:"Line width",min:.5,max:4,value:1.5},{label:"Picture underneath",min:0,max:1,value:.12}]},{name:"sound pulse",glsl:Nn,intensity:1,enabled:!1,params:[{label:"Bass swell",min:0,max:2,value:1},{label:"Sparkle",min:0,max:1,value:.5}]}];var xt={generatedAt:"2026-08-10T20:50:50.551Z",effects:[{name:"psychedelic-fractal-vortex",notes:"A bold kaleidoscopic fractal vortex bends the source into rotating color symmetry, with bass expansion, midrange rotation and high-frequency sparkles.",glsl:`mat2 psyRotate(float a) {
+    float c = cos(a);
+    float s = sin(a);
+    return mat2(c, -s, s, c);
+}
+
+vec3 psySpectrum(float h) {
+    vec3 wheel = 0.54 + 0.46 * cos(6.2831853 * (h + vec3(0.00, 0.67, 0.33)));
+    vec3 ramp = mix(palette(4), palette(6), 0.5 + 0.5 * sin(h * 6.2831853));
+    ramp = mix(ramp, palette(7), 0.22 + 0.18 * cos(h * 12.5663706));
+    return mix(ramp, wheel, 0.58);
+}
+
+vec4 effect(vec2 uv, vec4 src) {
+    float aspect = uResolution.x / max(uResolution.y, 1.0);
+    float bass = 0.65 * audio(0) + 0.35 * audio(1);
+    float mids = 0.55 * audio(3) + 0.45 * audio(4);
+    float highs = 0.55 * audio(6) + 0.45 * audio(7);
+    float response = uP3;
+    float t = uTime * (0.10 + uP1 * 0.28) + mids * response * 0.55;
+
+    vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
+    float radius = length(p);
+    float symmetry = max(3.0, floor(uP0 + 0.5));
+    float sector = 6.2831853 / symmetry;
+    float angle = atan(p.y, p.x) + t;
+    angle = abs(mod(angle + sector * 0.5, sector) - sector * 0.5);
+    float pulse = 1.0 + bass * response * 0.16;
+    vec2 fold = vec2(cos(angle), sin(angle)) * radius * pulse;
+
+    vec2 z = fold * (2.25 + 0.22 * sin(t * 0.7));
+    vec2 constant = vec2(-0.48 + 0.08 * sin(t * 0.31), 0.56 + 0.08 * cos(t * 0.23));
+    float trap = 10.0;
+    float escaped = 0.0;
+    float depth = clamp(uP2, 4.0, 18.0);
+    for (int i = 0; i < 18; i++) {
+        if (float(i) < depth && escaped < 0.5) {
+            z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + constant;
+            trap = min(trap, abs(length(z) - 0.72));
+            if (dot(z, z) > 9.0) escaped = 1.0;
+        }
+    }
+
+    float filaments = exp(-trap * (18.0 + depth * 0.8));
+    float tunnel = 0.5 + 0.5 * sin(22.0 * log(radius + 0.055) - t * 5.0 + filaments * 4.0);
+    float spokes = 0.5 + 0.5 * cos(angle * symmetry * 2.0 + t * 1.7);
+    float pattern = clamp(filaments * 1.15 + tunnel * 0.32 + spokes * 0.18, 0.0, 1.0);
+
+    vec2 warp = vec2(cos(angle), sin(angle)) * (0.025 + 0.035 * pattern);
+    warp *= uIntensity * (0.55 + 0.45 * uEnergy);
+    vec2 sampleUv = clamp(uv + warp * psyRotate(t * 0.25), vec2(0.002), vec2(0.998));
+    float split = (0.0015 + highs * response * 0.006) * uIntensity;
+    vec3 bent;
+    bent.r = texture(uTexture, clamp(sampleUv + warp * split * 18.0, vec2(0.002), vec2(0.998))).r;
+    bent.g = texture(uTexture, sampleUv).g;
+    bent.b = texture(uTexture, clamp(sampleUv - warp * split * 18.0, vec2(0.002), vec2(0.998))).b;
+
+    float hue = fract(radius * 1.85 - t * 0.12 + pattern * 0.48 + mids * 0.18);
+    vec3 color = psySpectrum(hue);
+    float sparkle = pow(max(0.0, sin((angle + radius * 9.0) * symmetry + t * 3.0)), 18.0);
+    sparkle *= highs * response;
+    vec3 psychedelic = mix(bent, color * (0.52 + pattern * 0.92), 0.35 + pattern * 0.48);
+    psychedelic += palette(7) * sparkle * 0.75;
+    psychedelic += color * filaments * (0.20 + bass * response * 0.32);
+
+    float vignette = smoothstep(1.05, 0.18, radius);
+    float strength = clamp(uIntensity * (0.72 + 0.28 * uEnergy), 0.0, 1.0);
+    vec3 outRgb = mix(src.rgb, psychedelic, strength * (0.58 + 0.34 * vignette));
+    return vec4(outRgb, src.a);
+}`,params:[{label:"Kaleidoscope Symmetry",min:3,max:12,value:8},{label:"Rotation Speed",min:0,max:2,value:.62},{label:"Fractal Depth",min:4,max:18,value:13},{label:"Audio Response",min:0,max:2,value:1.35}],slug:"psychedelic-fractal",prompt:"bold audio-reactive psychedelic fractal tunnel over the image with rotating kaleidoscopic symmetry, liquid radial distortion, rainbow cycling, recursive-looking geometry and glowing trails; bass expands, mids rotate and highs sparkle",provider:"codex",model:"hand-authored-v1"},{name:"drifting-embers",notes:"Sparse, softly glowing motes rise slowly behind the scene with parallax layers, gentle sway and slow twinkle.",glsl:`vec3 emberLayer(vec2 uv, float aspect, float seed, float dens, float speed, float glowSize, float thresh) {
+    vec2 st = uv * vec2(aspect, 1.0) * dens;
+    st.x += sin(uTime * 0.043 + seed * 3.17) * 0.45;
+    st.y += uTime * speed;
+    vec2 cell = floor(st);
+    vec2 f = st - cell;
+    vec3 acc = vec3(0.0);
+    for (int j = -1; j <= 1; j++) {
+        for (int i = -1; i <= 1; i++) {
+            vec2 g = vec2(float(i), float(j));
+            vec2 id = cell + g;
+            float r = hash21(id + vec2(seed * 17.3, seed * 5.1));
+            if (r < thresh) continue;
+            vec2 off = vec2(hash21(id + vec2(3.7, 1.9)), hash21(id + vec2(9.1, 5.3)));
+            off.x += 0.14 * sin(uTime * 0.19 + r * 24.0);
+            off.y += 0.06 * sin(uTime * 0.11 + r * 11.0);
+            vec2 d2 = f - g - off;
+            float d = length(d2);
+            float sv = max(glowSize * (0.55 + 0.9 * hash21(id + vec2(2.2, 8.8))), 0.002);
+            float core = exp(-(d * d) / (sv * sv) * 2.6);
+            float halo = exp(-d / (sv * 3.0));
+            float tw = 0.62 + 0.38 * sin(uTime * 0.33 + r * 31.0);
+            vec3 col = mix(palette(5), palette(7), hash21(id + vec2(4.4, 6.6)));
+            acc += col * (core + halo * 0.30) * tw;
+        }
+    }
+    return acc;
+}
+
+vec4 effect(vec2 uv, vec4 src) {
+    float aspect = uResolution.x / max(uResolution.y, 1.0);
+    float dens = max(uP0, 2.0);
+    float spd = uP1;
+    float gs = uP2;
+
+    vec3 g = vec3(0.0);
+    g += emberLayer(uv, aspect, 1.0, dens, spd, gs, 0.80) * 1.00;
+    g += emberLayer(uv, aspect, 2.0, dens * 1.63, spd * 0.62, gs * 0.72, 0.84) * 0.55;
+    g += emberLayer(uv, aspect, 3.0, dens * 0.71, spd * 1.41, gs * 1.35, 0.88) * 0.35;
+
+    // soft vertical fade so motes appear and dissolve rather than pop at edges
+    float fade = smoothstep(0.0, 0.22, uv.y) * smoothstep(1.0, 0.72, uv.y);
+    float breath = 0.85 + 0.15 * sin(uTime * 0.07);
+    float lift = 0.30 + 0.70 * uEnergy;
+    float snd = 1.0 + 0.25 * audio(1);
+
+    g *= uP3 * uIntensity * fade * breath * lift * snd;
+
+    // mostly behind the scene, with a faint bleed through solid areas
+    float behind = 1.0 - src.a * 0.85;
+    return vec4(src.rgb + g * behind, src.a);
+}`,params:[{label:"Density",min:3,max:20,value:8},{label:"Drift Speed",min:0,max:.3,value:.055},{label:"Glow Size",min:.02,max:.35,value:.1},{label:"Brightness",min:0,max:1.5,value:.6}],slug:"drifting-motes",prompt:"slow glowing particles drifting upward behind the scene, like embers or dust catching light, sparse and calm",provider:"anthropic",model:"claude-opus-5",elapsedMs:39829,usage:{input:1964,output:3299}},{name:"submerged-caustics",notes:"Slow layered caustic ripples with gentle refractive lensing and palette-tinted underwater light bands.",glsl:`float causticField(vec2 p, float t){
+    float v = 0.0;
+    float amp = 1.0;
+    float sum = 0.0;
+    for (int i = 0; i < 4; i++) {
+        float fi = float(i);
+        vec2 q = p * (1.0 + fi * 0.75);
+        q += vec2(sin(t * 0.13 + fi * 1.7), cos(t * 0.11 + fi * 2.3)) * 0.7;
+        float n = noise21(q + vec2(t * 0.06 * (1.0 + fi * 0.25), -t * 0.045 - fi * 3.1));
+        v += amp * sin(6.2831853 * (n * 1.4 + t * 0.035 * (1.0 + fi * 0.3) + fi * 0.21));
+        sum += amp;
+        amp *= 0.55;
+    }
+    return v / max(sum, 0.0001);
+}
+
+vec4 effect(vec2 uv, vec4 src) {
+    float aspect = uResolution.x / max(uResolution.y, 1.0);
+    float scale = mix(1.5, 9.0, clamp(uP0, 0.0, 1.0));
+    float t = uTime * mix(0.15, 1.2, clamp(uP1, 0.0, 1.0));
+
+    vec2 p = vec2(uv.x * aspect, uv.y) * scale;
+
+    float e = 0.055;
+    float c  = causticField(p, t);
+    float cx = causticField(p + vec2(e, 0.0), t);
+    float cy = causticField(p + vec2(0.0, e), t);
+
+    float amp = uIntensity * (0.35 + 0.65 * uEnergy);
+
+    // gentle lensing along the caustic gradient
+    vec2 grad = vec2(cx - c, cy - c) / e;
+    float lens = uP2 * 0.006 * amp;
+    vec2 off = grad * lens;
+    off += vec2(sin(t * 0.21 + uv.y * 3.1), cos(t * 0.17 + uv.x * 2.7)) * lens * 0.35;
+
+    vec2 uv2 = clamp(uv + off, vec2(0.001), vec2(0.999));
+    vec4 bent = texture(uTexture, uv2);
+
+    // slight chromatic spread for a watery feel
+    float ca = lens * 0.5;
+    bent.r = texture(uTexture, clamp(uv + off * (1.0 + ca * 40.0), vec2(0.001), vec2(0.999))).r;
+    bent.b = texture(uTexture, clamp(uv + off * (1.0 - ca * 40.0), vec2(0.001), vec2(0.999))).b;
+
+    vec4 col = mix(src, bent, clamp(uIntensity, 0.0, 1.0));
+
+    // caustic light bands: ridged, sharpened
+    float ridge = 1.0 - abs(c);
+    ridge = pow(clamp(ridge, 0.0, 1.0), mix(2.0, 9.0, clamp(uP3, 0.0, 1.0)));
+
+    float band = ridge * (0.55 + 0.45 * audio(2));
+    vec3 lightCol = mix(palette(5), palette(7), 0.55 + 0.45 * ridge);
+    vec3 shade = palette(2);
+
+    float glow = band * amp * 0.55;
+    float dip = (1.0 - ridge) * amp * 0.05;
+
+    vec3 rgb = col.rgb + lightCol * glow * col.a + lightCol * glow * 0.25;
+    rgb = mix(rgb, shade * col.a, dip);
+
+    return vec4(rgb, col.a);
+}`,params:[{label:"Ripple Scale",min:0,max:1,value:.42},{label:"Drift Speed",min:0,max:1,value:.3},{label:"Lens Strength",min:0,max:2,value:.8},{label:"Caustic Sharpness",min:0,max:1,value:.55}],slug:"underwater-light",prompt:"make the background look like light refracting underwater: slow caustic ripples playing across everything, gentle lensing",provider:"anthropic",model:"claude-opus-5",elapsedMs:24181,usage:{input:1963,output:2036}},{name:"crt-phosphor-drift",notes:"Emulates an old CRT: slow rolling scanlines with a drifting bright band, radial chromatic fringing, soft phosphor bloom and a gentle vignette.",glsl:`vec3 tapRGB(vec2 p){ return texture(uTexture, clamp(p, vec2(0.0), vec2(1.0))).rgb; }
+
+vec3 phosphorGlow(vec2 uv, float rad){
+    vec3 g = vec3(0.0);
+    for(int i = 0; i < 12; i++){
+        float a = float(i) * 0.5235988;
+        float ring = (i < 6) ? 1.0 : 2.0;
+        g += tapRGB(uv + vec2(cos(a), sin(a)) * rad * ring);
+    }
+    return g / 12.0;
+}
+
+vec4 effect(vec2 uv, vec4 src){
+    vec2 c = uv - 0.5;
+    float r2 = dot(c, c);
+    float amp = uIntensity * (0.35 + 0.65 * uEnergy);
+
+    // --- chromatic aberration, strongest toward the edges ---
+    float ab = uP2 * 0.006 * (0.15 + r2 * 3.0) * uIntensity;
+    vec3 col;
+    col.r = tapRGB(uv + c * ab).r;
+    col.g = src.g;
+    col.b = tapRGB(uv - c * ab).b;
+
+    // --- soft phosphor bloom, tinted by the light end of the ramp ---
+    float rad = 0.0015 + uP3 * 0.006;
+    vec3 g = phosphorGlow(uv, rad);
+    float lum = dot(g, vec3(0.299, 0.587, 0.114));
+    vec3 tint = mix(palette(5), palette(7), 0.5 + 0.5 * lum);
+    col += g * tint * uP3 * 0.55 * (0.6 + 0.4 * uEnergy) * uIntensity;
+
+    // --- rolling scanlines ---
+    float lines = uResolution.y * 0.28;
+    float roll = uTime * uP1 * 0.035;
+    float scan = sin((uv.y - roll) * lines * 6.2831853);
+    float depth = uP0 * 0.5 * amp;
+    col *= 1.0 - depth * (0.5 + 0.5 * scan);
+
+    // --- slow drifting retrace band ---
+    float bandPos = fract(uv.y * 0.5 - uTime * uP1 * 0.012);
+    float band = exp(-pow((bandPos - 0.5) * 7.0, 2.0));
+    col += palette(4) * band * 0.05 * amp;
+    col *= 1.0 + band * 0.06 * amp;
+
+    // --- gentle vignette toward the darkest ramp step ---
+    float vig = smoothstep(0.95, 0.18, r2 * 1.9);
+    col = mix(palette(0) * src.a, col, mix(1.0, vig, 0.75 * uIntensity));
+
+    // faint interference shimmer, settles as energy drops
+    float sh = (noise21(vec2(uv.y * 180.0, uTime * 1.7)) - 0.5) * 0.02 * amp;
+    col += sh * src.a;
+
+    vec4 outc = vec4(col, src.a);
+    return mix(src, outc, uIntensity);
+}`,params:[{label:"Scanline Depth",min:0,max:1,value:.35},{label:"Roll Speed",min:0,max:3,value:.8},{label:"Edge Aberration",min:0,max:2,value:.7},{label:"Phosphor Glow",min:0,max:1.5,value:.45}],slug:"crt-phosphor",prompt:"old CRT monitor: rolling scanlines, slight chromatic aberration at the edges, soft phosphor glow and a gentle vignette",provider:"anthropic",model:"claude-opus-5",elapsedMs:27070,usage:{input:1976,output:2159}},{name:"high-window-lightshaft",notes:"A soft diagonal sun shaft with slowly turning dust motes drifting inside it, added over the scene without hiding it.",glsl:`float shaftFall(float t){
+    return smoothstep(0.85, -0.75, t);
+}
+
+vec4 effect(vec2 uv, vec4 src){
+    float asp = uResolution.x / max(uResolution.y, 1.0);
+    vec2 p = (uv - 0.5) * vec2(asp, 1.0);
+
+    // shaft orientation: falls downward, tilted by uP0 degrees
+    float a = radians(uP0);
+    vec2 dir = vec2(sin(a), -cos(a));
+    vec2 nrm = vec2(cos(a), sin(a));
+
+    // very slow non-repeating sway of the beam
+    float sway = sin(uTime * 0.033) * 0.055 + sin(uTime * 0.0187 + 1.7) * 0.032;
+    float d = dot(p, nrm) + sway * (0.35 + 0.9 * uEnergy);
+
+    float w = max(uP1, 0.02);
+    float core = exp(-(d * d) / (w * w));
+    float halo = exp(-(d * d) / (w * w * 7.0)) * 0.45;
+
+    float t = dot(p, dir);
+    float fall = shaftFall(t);
+
+    // gentle internal banding, barely visible
+    float band = 1.0 + 0.10 * sin(d * 9.0 + uTime * 0.11) * fall;
+
+    float shaft = (core + halo) * fall * band;
+    shaft *= 1.0 + 0.18 * audio(1) * uEnergy;
+
+    // drifting dust motes, only lit where the shaft is
+    float dust = 0.0;
+    for(int i = 0; i < 3; i++){
+        float fi = float(i);
+        float sc = 26.0 + fi * 17.0;
+        vec2 drift = vec2(0.014 + 0.006 * fi, -0.007 - 0.004 * fi) * uTime * max(uP3, 0.0);
+        vec2 q = (p + drift) * sc + fi * 13.7;
+        vec2 cell = floor(q);
+        vec2 f = fract(q) - 0.5;
+        float r1 = hash21(cell + fi * 31.0);
+        float r2 = hash21(cell + fi * 17.0 + 5.3);
+        vec2 c = (vec2(r1, r2) - 0.5) * 0.72;
+        float dd = length(f - c);
+        float breath = 0.55 + 0.45 * sin(uTime * (0.25 + r1 * 0.45) + r2 * 6.2831);
+        float m = smoothstep(0.17, 0.0, dd) * step(0.74, r1) * breath;
+        dust += m * (1.0 - fi * 0.26);
+    }
+    dust *= max(uP2, 0.0);
+
+    vec3 glow = palette(5) * shaft * 0.26
+              + palette(6) * shaft * 0.22
+              + palette(7) * shaft * shaft * 0.20;
+    glow += palette(7) * dust * shaft * 1.15;
+
+    float amp = uIntensity * (0.35 + 0.65 * uEnergy);
+    return vec4(src.rgb + glow * amp, src.a);
+}`,params:[{label:"Shaft Angle",min:-70,max:70,value:32},{label:"Shaft Width",min:.03,max:.5,value:.14},{label:"Dust Amount",min:0,max:1.5,value:.6},{label:"Dust Drift",min:0,max:2,value:.6}],slug:"volumetric-shaft",prompt:"a soft shaft of light falling diagonally across the scene with slow dust turning inside it, like sun through a high window",provider:"anthropic",model:"claude-opus-5",elapsedMs:36520,usage:{input:1966,output:3094}},{name:"aurora-veil-curtains",notes:"Soft vertical aurora curtains breathe slowly across the upper part of the scene, tinted from the palette and added as gentle light.",glsl:`float auroraFbm(vec2 p){
+    float s = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 4; i++) {
+        s += a * noise21(p);
+        p = p * 2.03 + vec2(1.7, -0.9);
+        a *= 0.5;
+    }
+    return s;
+}
+
+vec4 effect(vec2 uv, vec4 src) {
+    float density = uP0;
+    float speed   = uP1;
+    float height  = uP2;
+    float glowAmt = uP3;
+
+    float t = uTime * speed;
+
+    // slow lateral sway of the whole veil
+    float sway = sin(t * 0.031 + uv.y * 1.4) * 0.12
+               + sin(t * 0.017 - uv.y * 2.7) * 0.06;
+
+    // y strongly compressed -> features elongate into vertical curtains
+    vec2 q = vec2(uv.x * density + sway, uv.y * 0.30 - t * 0.012);
+    float n1 = auroraFbm(q);
+    float n2 = auroraFbm(q * 1.83 + vec2(4.2, t * 0.019));
+
+    float curtain = max(n1 * 0.75 + n2 * 0.45 - 0.34, 0.0);
+    curtain = pow(curtain, 1.7) * 2.2;
+
+    // fine filaments inside the curtains
+    float fil = auroraFbm(vec2(uv.x * density * 3.1 + sway * 2.0, uv.y * 0.9 - t * 0.02));
+    curtain *= 0.72 + 0.55 * fil;
+
+    // vertical placement: fade in from the horizon line, soften near the top
+    float base = 1.0 - clamp(height, 0.05, 1.0);
+    float mask = smoothstep(base, base + 0.28, uv.y);
+    mask *= 1.0 - 0.45 * smoothstep(0.80, 1.0, uv.y);
+
+    // slow, non-repeating breath
+    float breath = 0.62
+                 + 0.24 * sin(uTime * 0.061)
+                 + 0.14 * sin(uTime * 0.023 + 1.9);
+
+    float band = 0.85 + 0.30 * audio(1) + 0.18 * audio(4);
+
+    float g = curtain * mask * breath * band;
+    g *= glowAmt * uIntensity * (0.30 + 0.70 * uEnergy);
+    g = clamp(g, 0.0, 1.0);
+
+    // palette-derived cool veil colour, brighter in the dense cores
+    vec3 col = mix(palette(3), palette(5), smoothstep(0.0, 0.55, curtain));
+    col = mix(col, palette(7), smoothstep(0.60, 1.30, curtain) * 0.55);
+    col = mix(col, palette(4), 0.25 * (1.0 - uv.y));
+
+    vec3 outRgb = src.rgb + col * g * 0.85;
+    float outA = min(1.0, src.a + g * 0.5);
+    return vec4(outRgb, outA);
+}`,params:[{label:"Curtain Scale",min:1,max:12,value:4.5},{label:"Drift Speed",min:0,max:2.5,value:.8},{label:"Veil Height",min:.2,max:1,value:.55},{label:"Glow",min:0,max:1.5,value:.6}],slug:"aurora-veil",prompt:"a faint aurora veil breathing slowly across the upper half of the scene, soft vertical curtains, never harsh",provider:"anthropic",model:"claude-opus-5",elapsedMs:33285,usage:{input:1967,output:2673}},{name:"rain-streaked-glass",notes:"Droplets and slow-running trails on a pane of glass, refracting the scene through soft defocus with palette-tinted highlights.",glsl:`float dropsLayer(vec2 p, float t, float scale, float seed, float trailAmt){
+    vec2 q = vec2(p.x*scale, p.y*scale*0.6);
+    float col = floor(q.x);
+    float cr = hash11(col*7.31 + seed*3.7);
+    float yy = q.y + t*(0.35 + 0.85*cr);
+    float row = floor(yy);
+    float h = 0.0;
+    for(int k=0;k<2;k++){
+        float rw = row - float(k);
+        float rr = hash21(vec2(col*1.7 + seed, rw*2.3));
+        float rx = col + 0.5 + (rr - 0.5)*0.5;
+        float ry = rw + 0.5 + (hash11(rr*31.7 + seed) - 0.5)*0.5;
+        vec2 d = vec2(q.x - rx, yy - ry);
+        float rad = 0.13 + 0.18*rr;
+        float drop = smoothstep(rad, rad*0.2, length(d*vec2(1.0,1.3)));
+        float wob = 0.03*sin(d.y*9.0 + rr*22.0 + t*1.1);
+        float tw = 0.03 + 0.045*rr;
+        float trail = smoothstep(tw, 0.0, abs(d.x + wob));
+        trail *= smoothstep(1.15, 0.04, d.y) * step(0.0, d.y);
+        trail *= 0.55 + 0.45*sin(d.y*14.0 - rr*11.0);
+        h = max(h, max(drop, trail*trailAmt));
+    }
+    return h;
+}
+
+float glassHeight(vec2 p, float t, float dens, float trailAmt){
+    float h = dropsLayer(p, t, 7.0*dens, 0.0, trailAmt);
+    h = max(h, dropsLayer(p, t*1.27, 11.0*dens, 4.7, trailAmt)*0.8);
+    h = max(h, dropsLayer(p, t*0.81, 17.0*dens, 9.1, trailAmt)*0.55);
+    return h;
+}
+
+vec4 effect(vec2 uv, vec4 src){
+    float amp = uIntensity*(0.35 + 0.65*uEnergy);
+    float ar  = uResolution.x/max(uResolution.y, 1.0);
+    vec2  p   = vec2(uv.x*ar, uv.y);
+    float t   = uTime*uP0;
+    float dens = max(uP1, 0.2);
+
+    float px = 1.4/max(uResolution.y, 1.0);
+    float h  = glassHeight(p, t, dens, 0.8);
+    float hx = glassHeight(p + vec2(px,0.0), t, dens, 0.8) - glassHeight(p - vec2(px,0.0), t, dens, 0.8);
+    float hy = glassHeight(p + vec2(0.0,px), t, dens, 0.8) - glassHeight(p - vec2(0.0,px), t, dens, 0.8);
+    vec2  g  = clamp(vec2(hx,hy)/(2.0*px), -60.0, 60.0);
+
+    // soft defocus between the droplets
+    float br = uP3*0.011*(1.0 - 0.65*h);
+    vec4 blur = vec4(0.0);
+    for(int i=0;i<8;i++){
+        float fi = float(i);
+        float a  = fi*2.3999 + uTime*0.04;
+        float r  = br*sqrt((fi + 0.5)/8.0);
+        vec2 o   = vec2(cos(a)/ar, sin(a))*r;
+        blur += texture(uTexture, clamp(uv + o, 0.002, 0.998));
+    }
+    blur /= 8.0;
+
+    vec4 base = mix(src, blur, clamp(uIntensity, 0.0, 1.0)*0.9);
+
+    // refraction through each bead
+    vec2 ro = -g*uP2*0.0055*amp;
+    ro.x /= ar;
+    vec4 refr = texture(uTexture, clamp(uv + ro, 0.002, 0.998));
+
+    float m   = smoothstep(0.06, 0.45, h);
+    float rim = clamp(length(g)*0.012, 0.0, 1.0)*smoothstep(0.04, 0.5, h);
+
+    vec4 col = mix(base, refr*1.04, clamp(m*amp, 0.0, 1.0));
+    col.rgb += palette(7)*rim*0.09*amp;
+    col.rgb += palette(6)*h*0.025*amp;
+    col.rgb = mix(col.rgb, col.rgb*0.95 + palette(1)*0.05, uIntensity*0.45);
+    col.a = src.a;
+    return col;
+}`,params:[{label:"Rain Speed",min:0,max:.5,value:.12},{label:"Droplet Density",min:.4,max:2.5,value:1.15},{label:"Refraction",min:0,max:2,value:1},{label:"Defocus",min:0,max:2,value:.8}],slug:"rain-on-glass",prompt:"looking through a rain-streaked window: droplets refracting the scene, slow trails running down, soft defocus between them",provider:"anthropic",model:"claude-opus-5",elapsedMs:74126,usage:{input:1966,output:6449}}]};var _e=`
+#version 300 es
+precision highp float;
+
+in vec2 vUv;
+out vec4 outColor;
+
+// Compatibility with effects written for the original harness.
+#define vTextureCoord vUv
+#define texture2D texture
+
+uniform sampler2D uTexture;
+
+// Seconds since the scene started. Always increasing.
+uniform float uTime;
+// Render target size in pixels.
+uniform vec2 uResolution;
+// Slow 0..1 cycle. Scale motion and intensity by this.
+uniform float uEnergy;
+// The effect's Intensity slider, 0..1. Multiply your strength by this.
+uniform float uIntensity;
+// Up to four effect-specific knobs.
+uniform float uP0;
+uniform float uP1;
+uniform float uP2;
+uniform float uP3;
+// The scene's colour ramp and the audio spectrum, read through palette() and audio().
+uniform mat4 uPaletteLo;
+uniform mat4 uPaletteHi;
+uniform vec4 uAudioLo;
+uniform vec4 uAudioHi;
+
+vec3 palette(int i) {
+  if (i <= 0) return uPaletteLo[0].rgb;
+  if (i == 1) return uPaletteLo[1].rgb;
+  if (i == 2) return uPaletteLo[2].rgb;
+  if (i == 3) return uPaletteLo[3].rgb;
+  if (i == 4) return uPaletteHi[0].rgb;
+  if (i == 5) return uPaletteHi[1].rgb;
+  if (i == 6) return uPaletteHi[2].rgb;
+  return uPaletteHi[3].rgb;
+}
+float audio(int i) {
+  if (i <= 0) return uAudioLo.x;
+  if (i == 1) return uAudioLo.y;
+  if (i == 2) return uAudioLo.z;
+  if (i == 3) return uAudioLo.w;
+  if (i == 4) return uAudioHi.x;
+  if (i == 5) return uAudioHi.y;
+  if (i == 6) return uAudioHi.z;
+  return uAudioHi.w;
+}
+
+float hash11(float p) {
+  p = fract(p * 0.1031);
+  p *= p + 33.33;
+  return fract(p * (p + p));
+}
+float hash21(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float noise21(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash21(i), hash21(i + vec2(1, 0)), u.x),
+             mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), u.x), u.y);
+}
+`.trim(),Dn=`
+void main() {
+  vec4 src = texture(uTexture, vUv);
+  outColor = effect(vUv, src);
+}
+`.trim(),Un=`
+void main() {
+  outColor = scene(vUv);
+}
+`.trim();function Et(e){return`${_e}
+
+${e.trim()}
+
+${Un}
+`}var Tt=_e.split(`
+`).length+1;function Rt(e){return`${_e}
+
+${e.trim()}
+
+${Dn}
+`}var wt=64,kt=4096;function On(e){return e.replace(/\\\r?\n/g,"").replace(/\/\*[\s\S]*?\*\//g," ").replace(/\/\/[^\n]*/g," ")}function St(e,n,t,o){let r=0;for(let a=n;a<e.length;a++)if(e[a]===t)r++;else if(e[a]===o&&--r===0)return a+1;return-1}var Hn=/^\s*int\s+([A-Za-z_]\w*)\s*=\s*(-?\d+)\s*;\s*\1\s*(<=?)\s*(-?\d+)\s*;\s*(?:\1\s*\+\+|\+\+\s*\1)\s*$/;function Mt(e,n="effect"){let t=[],o=On(e);n==="scene"?/vec4\s+scene\s*\(/.test(o)||t.push("Must define `vec4 scene(vec2 uv)`."):/vec4\s+effect\s*\(/.test(o)||t.push("Must define `vec4 effect(vec2 uv, vec4 src)`."),(/\bwhile\b/.test(o)||/\bdo\b/.test(o))&&t.push("`while` and `do` loops are not allowed: they can hang the GPU. Use `for (int i = 0; i < N; i++) { ... }`."),/\bvoid\s+main\s*\(/.test(o)&&t.push("Do not define main(): the harness provides it."),o.includes("#")&&t.push("Preprocessor directives (any line with #) are not allowed."),/\buniform\b/.test(o)&&t.push("Do not declare uniforms: use the ones the harness provides.");let r=1,a=/\bfor\b/g;for(let l=a.exec(o);l;l=a.exec(o)){let f=o.indexOf("(",l.index),u=f>=0&&/^\s*$/.test(o.slice(l.index+3,f))?St(o,f,"(",")"):-1;if(u<0){t.push("A `for` loop has no readable header.");continue}let p=o.slice(f+1,u-1),s=`for (${p.trim()})`,c=Hn.exec(p);if(!c){t.push(`Loop \`${s}\` is not in the accepted form. Write it as \`for (int i = 0; i < N; i++) { ... }\` with whole numbers.`);continue}let[,m,h,v,x]=c,i=Number(x)-Number(h)+(v==="<="?1:0);i>wt&&t.push(`Loop \`${s}\` takes ${i} steps; the cap is ${wt}.`),r*=Math.max(1,i);let d=u+(/^\s*/.exec(o.slice(u))?.[0].length??0),g=o[d]==="{"?St(o,d,"{","}"):-1;if(g<0){t.push(`Loop \`${s}\` needs braces around its body.`);continue}let R=o.slice(d,g);new RegExp(`(?:\\+\\+|--)\\s*${m}\\b|\\b${m}\\s*(?:\\+\\+|--|<<=|>>=|[-+*/%&|^]?=(?!=))`).test(R)&&t.push(`Loop \`${s}\` changes its counter \`${m}\` inside the body, so its length cannot be counted.`)}return r>kt&&t.push(`The loops multiply to ${r} steps; the budget is ${kt}. Loops in helper functions count as nested.`),{ok:t.length===0,errors:t}}var Ge=xt.effects.map(e=>({name:e.name,glsl:e.glsl,params:e.params.map(n=>({label:n.label,min:n.min,max:n.max,value:n.value})),intensity:1,enabled:!1})).concat(yt);var $n={brightness:0,contrast:0};function Xe(e){return{slope:Math.pow(2,e.contrast*1.5),gamma:Math.pow(2,-e.brightness*3)}}function Ve(e){return!e||e.brightness===0&&e.contrast===0}function At(e,n){if(Ve(n))return e;let{slope:t,gamma:o}=Xe(n),r=Math.pow(Math.min(1,Math.max(0,e)),o);return Math.min(1,Math.max(0,(r-.5)*t+.5))}function Pt(e,n){let t=n??$n,o=Float32Array.from({length:256},(a,l)=>At(l/255,t)*255),r=new Uint8ClampedArray(e.data.length);for(let a=0;a<e.data.length;a+=4){let l=e.data[a+3];for(let f=0;f<3;f++)r[a+f]=Math.round(l===255?o[e.data[a+f]]:At(e.data[a+f]/255*(l/255),t)*255);r[a+3]=255}return{width:e.width,height:e.height,data:r}}function Lt(e){return e?{on:!0,warmth:(e.mood-.5)*2,vignette:e.depth,glow:e.glow,haze:e.atmosphere}:{on:!1,warmth:0,vignette:0,glow:0,haze:0}}function ke(e){return e.feel?{...e.motion,amount:Math.min(.2,e.motion.amount*e.feel.motion*2)}:e.motion}function Ct(e){return e?Math.min(1.5,e.intensity/.6):1}function Ke(e,n,t){let o=e.createShader(n);if(!o)return{shader:null,log:"Could not create a shader (the graphics context may be lost)."};if(e.shaderSource(o,t),e.compileShader(o),!e.getShaderParameter(o,e.COMPILE_STATUS)){let r=e.getShaderInfoLog(o)??"Unknown compile error.";return e.deleteShader(o),{shader:null,log:r}}return{shader:o,log:""}}function It(e,n){let{shader:t,log:o}=Ke(e,e.FRAGMENT_SHADER,n);return t&&e.deleteShader(t),{ok:t!==null,log:o}}function Se(e,n,t){let o=Ke(e,e.VERTEX_SHADER,n);if(!o.shader)throw new Error(`Vertex shader failed: ${o.log}`);let r=Ke(e,e.FRAGMENT_SHADER,t);if(!r.shader)throw e.deleteShader(o.shader),new Error(`Fragment shader failed: ${r.log}`);let a=e.createProgram();if(e.attachShader(a,o.shader),e.attachShader(a,r.shader),e.bindAttribLocation(a,0,"aPos"),e.linkProgram(a),e.deleteShader(o.shader),e.deleteShader(r.shader),!e.getProgramParameter(a,e.LINK_STATUS)){let u=e.getProgramInfoLog(a)??"Unknown link error.";throw e.deleteProgram(a),new Error(`Program failed to link: ${u}`)}let l={},f=e.getProgramParameter(a,e.ACTIVE_UNIFORMS);for(let u=0;u<f;u++){let p=e.getActiveUniform(a,u);if(!p)continue;let s=p.name.replace(/\[0\]$/,""),c=e.getUniformLocation(a,p.name);c&&(l[s]=c)}return{program:a,uniforms:l}}var Ee=`#version 300 es
+in vec2 aPos;
+out vec2 vUv;
+uniform float uFlipY;
+void main() {
+  vUv = aPos * 0.5 + 0.5;
+  if (uFlipY > 0.5) vUv.y = 1.0 - vUv.y;
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+`,Ft=`#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+uniform sampler2D uTexture;
+uniform vec2 uCover;     // portion of the source visible on each axis
+uniform int uMotion;     // 0 none, 1 drift, 2 flow
+uniform float uAmount;
+uniform float uSpeed;
+uniform float uTime;
+uniform int uToneOn;
+uniform float uToneSlope;
+uniform float uToneGamma;
+uniform int uGradeOn;
+uniform vec4 uGrade; // warmth, vignette, glow, haze
+void main() {
+  vec2 p = vUv - 0.5;
+  if (uMotion != 0) {
+    // Zoom in by enough that the largest movement never shows an edge.
+    p /= 1.0 + uAmount * 2.0;
+    if (uMotion == 1) {
+      p += vec2(sin(uTime * uSpeed) * uAmount, cos(uTime * uSpeed * 0.5) * uAmount * 0.55) / (1.0 + uAmount * 2.0);
+    } else {
+      p.x += sin(vUv.y * 18.85 + uTime * uSpeed) * uAmount * 0.5 / (1.0 + uAmount * 2.0);
+    }
+  }
+  vec4 c = texture(uTexture, p * uCover + 0.5);
+  vec3 rgb = c.rgb * c.a;
+  // Mirrors tone.ts. Skipped entirely when neutral so untouched pictures stay bit-exact.
+  if (uToneOn == 1) rgb = clamp((pow(clamp(rgb, 0.0, 1.0), vec3(uToneGamma)) - 0.5) * uToneSlope + 0.5, 0.0, 1.0);
+  // The feel controls. See feel.ts.
+  if (uGradeOn == 1) {
+    rgb *= mix(vec3(1.0), uGrade.x > 0.0 ? vec3(1.10, 1.0, 0.86) : vec3(0.88, 0.98, 1.12), abs(uGrade.x));
+    float l = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+    rgb += rgb * uGrade.z * 0.9 * smoothstep(0.45, 1.0, l);
+    rgb = mix(rgb, vec3(l) * 0.82 + 0.10, uGrade.w * 0.5);
+    rgb *= 1.0 - uGrade.y * 0.85 * smoothstep(0.30, 0.95, length(vUv - 0.5) * 1.35);
+    rgb = clamp(rgb, 0.0, 1.0);
+  }
+  outColor = vec4(rgb, 1.0);
+}
+`,Gt=`#version 300 es
+precision highp float;
+precision highp int;
+in vec2 vUv;
+out vec4 outColor;
+uniform sampler2D uTexture;
+uniform highp sampler2D uPattern;
+uniform int uMode;          // 0 copy, 1 nearest colour, 2 pattern texture, 3 halftone
+uniform int uPatSize;
+uniform float uPatLevels;
+uniform ivec2 uShift;       // tile shift of the animated pattern
+uniform float uShiftCells;  // sideways halftone shift, in cells
+uniform float uStrength;
+uniform float uCell;
+uniform vec2 uRot;          // cos, sin of the halftone angle
+uniform vec3 uPal[16];
+uniform vec3 uPalLin[16];
+uniform vec3 uPalLab[16];
+uniform int uPalCount;
+
+vec3 toLinear(vec3 c) {
+  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
+vec3 toOklab(vec3 lin) {
+  float l = pow(0.4122214708 * lin.r + 0.5363325363 * lin.g + 0.0514459929 * lin.b, 1.0 / 3.0);
+  float m = pow(0.2119034982 * lin.r + 0.6806995451 * lin.g + 0.1073969566 * lin.b, 1.0 / 3.0);
+  float s = pow(0.0883024619 * lin.r + 0.2817188376 * lin.g + 0.6299787005 * lin.b, 1.0 / 3.0);
+  return vec3(
+    0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s);
+}
+
+float thresholdAt(ivec2 p) {
+  if (uMode == 2) {
+    ivec2 q = ivec2((p.x + uShift.x) % uPatSize, (p.y + uShift.y) % uPatSize);
+    float rank = floor(texelFetch(uPattern, q, 0).r * 255.0 + 0.5);
+    return (rank + 0.5) / uPatLevels;
+  }
+  if (uMode == 3) {
+    float px = float(p.x) + uShiftCells * uCell;
+    float py = float(p.y);
+    vec2 r = vec2(px * uRot.x + py * uRot.y, -px * uRot.y + py * uRot.x) / uCell;
+    vec2 f = r - floor(r) - 0.5;
+    float d = length(f);
+    float area = 3.14159265358979 * d * d;
+    if (d > 0.5) area -= 4.0 * (d * d * acos(0.5 / d) - 0.5 * sqrt(d * d - 0.25));
+    return min(0.9999, area);
+  }
+  return 0.5;
+}
+
+void main() {
+  vec3 c = texture(uTexture, vUv).rgb;
+  if (uMode == 0) { outColor = vec4(c, 1.0); return; }
+
+  vec3 lin = toLinear(c);
+  vec3 lab = toOklab(lin);
+  // Closest colour, then the closest one that is actually a different colour.
+  int i1 = 0;
+  float d1 = 1e9;
+  for (int i = 0; i < 16; i++) {
+    if (i >= uPalCount) break;
+    vec3 e = lab - uPalLab[i];
+    float d = dot(e, e);
+    if (d < d1) { d1 = d; i1 = i; }
+  }
+  int i2 = i1;
+  float d2 = 1e9;
+  for (int i = 0; i < 16; i++) {
+    if (i >= uPalCount) break;
+    vec3 away = uPalLin[i] - uPalLin[i1];
+    if (dot(away, away) == 0.0) continue;
+    vec3 e = lab - uPalLab[i];
+    float d = dot(e, e);
+    if (d < d2) { d2 = d; i2 = i; }
+  }
+  // Order the pair dark to light so dots keep one polarity across the tonal range.
+  const vec3 W = vec3(0.2126, 0.7152, 0.0722);
+  bool nearestIsDark = dot(W, uPalLin[i2]) >= dot(W, uPalLin[i1]);
+  int dark = nearestIsDark ? i1 : i2;
+  int light = nearestIsDark ? i2 : i1;
+  vec3 a = uPalLin[dark];
+  vec3 edge = uPalLin[light] - a;
+  float len2 = dot(W * edge, edge);
+  float q = len2 > 0.0 ? clamp(dot(W * (lin - a), edge) / len2, 0.0, 1.0) : 0.0;
+  float qEff = nearestIsDark ? q * uStrength : 1.0 - (1.0 - q) * uStrength;
+  float t = uMode == 1 ? 0.5 : thresholdAt(ivec2(gl_FragCoord.xy));
+  outColor = vec4(t < qEff ? uPal[light] : uPal[dark], 1.0);
+}
+`,Nt=`#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+uniform sampler2D uTexture;
+void main() {
+  outColor = vec4(texture(uTexture, vUv).rgb, 1.0);
+}
+`;var Ye={"webgl2-unavailable":"This browser does not support WebGL2, which Vibe Curator needs to render.","context-lost":"The graphics context was lost. Rendering resumes when the browser restores it."},Qe=class extends Error{code;constructor(n){super(Ye[n]),this.name="EngineError",this.code=n}},Bt=4096;function zn(e,n,t){let o=Math.max(1,Math.min(e,n));return{width:o,height:Math.max(1,Math.round(o*t/n))}}function qn(e,n,t){let o=Math.max(e,n);if(o<=t)return{width:e,height:n};let r=t/o;return{width:Math.max(1,Math.round(e*r)),height:Math.max(1,Math.round(n*r))}}function jn(e){return Math.max(1,Math.ceil(1600/e))}function Wn(e){return .5+.25*Math.sin(e*.0524)}function Dt(e){return typeof HTMLVideoElement<"u"&&e instanceof HTMLVideoElement?{width:e.videoWidth,height:e.videoHeight}:typeof HTMLImageElement<"u"&&e instanceof HTMLImageElement?{width:e.naturalWidth,height:e.naturalHeight}:{width:e.width,height:e.height}}function Ne(e,n){let t=document.createElement("canvas");return t.width=e,t.height=n,t}function _n(e){return e.replace(/(ERROR|WARNING): (\d+):(\d+)/g,(n,t,o,r)=>`${t}: ${o}:${Math.max(1,Number(r)-Tt)}`)}function Je(e){let n=e.getContext("webgl2",{alpha:!1,antialias:!1,premultipliedAlpha:!1});if(!n)throw new Qe("webgl2-unavailable");let t=n,o=He({kind:"image",ref:""}),r=ve(o.palette),a=null,l=!1,f=!1,u={width:1,height:1},p=!1,s=!1,c=null,m=0,h=0,v=null,x=null,i=!1,d=null,g,R,G,k,N,B,w,A,I=null,C=null,T=null,L=null,U=null,P=Bt;function O(b){let y=t.createTexture();return t.bindTexture(t.TEXTURE_2D,y),t.texParameteri(t.TEXTURE_2D,t.TEXTURE_MIN_FILTER,b),t.texParameteri(t.TEXTURE_2D,t.TEXTURE_MAG_FILTER,b),t.texParameteri(t.TEXTURE_2D,t.TEXTURE_WRAP_S,t.CLAMP_TO_EDGE),t.texParameteri(t.TEXTURE_2D,t.TEXTURE_WRAP_T,t.CLAMP_TO_EDGE),y}function W(b,y,S){let E=O(S);t.texImage2D(t.TEXTURE_2D,0,t.RGBA8,b,y,0,t.RGBA,t.UNSIGNED_BYTE,null);let H=t.createFramebuffer();return t.bindFramebuffer(t.FRAMEBUFFER,H),t.framebufferTexture2D(t.FRAMEBUFFER,t.COLOR_ATTACHMENT0,t.TEXTURE_2D,E,0),t.bindFramebuffer(t.FRAMEBUFFER,null),{texture:E,framebuffer:H,width:b,height:y}}function _(b){b&&(t.deleteTexture(b.texture),t.deleteFramebuffer(b.framebuffer))}function V(b,y,S){let E=O(t.NEAREST);return t.pixelStorei(t.UNPACK_ALIGNMENT,1),t.texImage2D(t.TEXTURE_2D,0,t.R8,y,y,0,t.RED,t.UNSIGNED_BYTE,b),t.pixelStorei(t.UNPACK_ALIGNMENT,4),{texture:E,size:y,levels:S}}function q(){P=Math.min(Bt,t.getParameter(t.MAX_TEXTURE_SIZE)),g=t.createVertexArray(),t.bindVertexArray(g);let b=t.createBuffer();t.bindBuffer(t.ARRAY_BUFFER,b),t.bufferData(t.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),t.STATIC_DRAW),t.enableVertexAttribArray(0),t.vertexAttribPointer(0,2,t.FLOAT,!1,0,0),R=Se(t,Ee,Ft),G=Se(t,Ee,Gt),k=Se(t,Ee,Nt),A=new Map,N=O(t.LINEAR),B=O(t.NEAREST);let y=S=>Uint8Array.from(gt(S),E=>Math.round(E*S*S-.5));w={bayer2:V(y(2),2,4),bayer4:V(y(4),4,16),bayer8:V(y(8),8,64),"blue-noise":V(Le,64,256)},I=C=T=L=null,U=null,f=!1,s=!1,v=null}function ge(){let b=e.width,y=e.height;(!I||I.width!==b||I.height!==y)&&(_(I),_(C),I=W(b,y,t.LINEAR),C=W(b,y,t.LINEAR));let S=zn(o.dither.grid,b,y);(!T||T.width!==S.width||T.height!==S.height)&&(_(T),T=W(S.width,S.height,t.NEAREST),c=null)}function fe(){if(!a)return!1;let b=Dt(a);if(!b.width||!b.height)return!1;let y=qn(b.width,b.height,P),S=a;if(y.width!==b.width||y.height!==b.height){let E=Ne(y.width,y.height);E.getContext("2d").drawImage(a,0,0,y.width,y.height),S=E}return t.bindTexture(t.TEXTURE_2D,N),t.texImage2D(t.TEXTURE_2D,0,t.RGBA,t.RGBA,t.UNSIGNED_BYTE,S),u=y,f=!0,!0}function be(b){if(o.source.kind==="generated"){if(!L||U!==o.generator?.glsl)return;let M=K(L),F=Math.min(b,M.width),$=Math.max(1,Math.round(M.height*F/M.width)),z=new Uint8ClampedArray(F*$*4);for(let D=0;D<$;D++){let j=Math.min(M.height-1,Math.floor(D*M.height/$));for(let Z=0;Z<F;Z++){let ae=Math.min(M.width-1,Math.floor(Z*M.width/F));z.set(M.data.subarray((j*M.width+ae)*4,(j*M.width+ae)*4+4),(D*F+Z)*4)}}return{width:F,height:$,data:z}}if(!a)return;let y=Dt(a);if(!y.width||!y.height)return;let S=Math.min(b,y.width),E=Math.max(1,Math.round(S*y.height/y.width)),H=Ne(S,E).getContext("2d",{willReadFrequently:!0});return H.drawImage(a,0,0,S,E),{width:S,height:E,data:H.getImageData(0,0,S,E).data}}function ue(){if(o.palette.kind!=="auto"){r=ve(o.palette),d=null;return}let b=o.tone??{brightness:0,contrast:0},S=`${o.source.kind==="generated"?`g${o.generator?.glsl??""}`:m}:${o.palette.count}:${b.brightness}:${b.contrast}`;if(S===d)return;let E=be(128),H=E&&Pt(E,o.tone);r=ve(o.palette,H),d=H?S:null,h++}function le(b,y="effect"){let S=y==="scene"?`scene
+${b}`:b,E=A.get(S);if(E)return{program:E,log:""};let H=Mt(b,y);if(!H.ok)return{log:H.errors.join(`
+`)};let M=y==="scene"?Et(b):Rt(b),F=It(t,M);if(!F.ok)return{log:_n(F.log)};try{let $=Se(t,Ee,M);return A.set(S,$),{program:$,log:""}}catch($){return{log:$ instanceof Error?$.message:String($)}}}function oe(b,y,S){t.bindFramebuffer(t.FRAMEBUFFER,b?b.framebuffer:null),t.viewport(0,0,y,S),t.drawArrays(t.TRIANGLES,0,3)}function J(b,y){t.useProgram(b.program),t.activeTexture(t.TEXTURE0),t.bindTexture(t.TEXTURE_2D,y);let S=b.uniforms;S.uTexture&&t.uniform1i(S.uTexture,0),S.uFlipY&&t.uniform1f(S.uFlipY,0)}function re(b,y,S,E,H){J(y,S.texture);let M=y.uniforms;M.uTime&&t.uniform1f(M.uTime,H),M.uResolution&&t.uniform2f(M.uResolution,E.width,E.height),M.uEnergy&&t.uniform1f(M.uEnergy,x?Math.min(1,.25+x.energy*1.5):Wn(H)),M.uIntensity&&t.uniform1f(M.uIntensity,Math.min(1,b.intensity*Ct(o.feel)));for(let D=0;D<4;D++){let j=M[`uP${D}`];j&&t.uniform1f(j,b.params[D]?.value??0)}let F=pt(r),$=D=>{let j=new Float32Array(16);return D.forEach((Z,ae)=>j.set([Z[0]/255,Z[1]/255,Z[2]/255,1],ae*4)),j};M.uPaletteLo&&t.uniformMatrix4fv(M.uPaletteLo,!1,$(F.slice(0,4))),M.uPaletteHi&&t.uniformMatrix4fv(M.uPaletteHi,!1,$(F.slice(4,8)));let z=x?.bands??[];M.uAudioLo&&t.uniform4f(M.uAudioLo,z[0]??0,z[1]??0,z[2]??0,z[3]??0),M.uAudioHi&&t.uniform4f(M.uAudioHi,z[4]??0,z[5]??0,z[6]??0,z[7]??0),oe(E,E.width,E.height)}function Re(b,y){let S=o.dither,E=G.uniforms,H=S.mode==="floyd-steinberg"||S.mode==="atkinson",M=w[S.mode];J(G,b.texture),t.generateMipmap(t.TEXTURE_2D),t.texParameteri(t.TEXTURE_2D,t.TEXTURE_MIN_FILTER,t.LINEAR_MIPMAP_LINEAR),t.activeTexture(t.TEXTURE1),t.bindTexture(t.TEXTURE_2D,(M??w.bayer2).texture),t.activeTexture(t.TEXTURE0),t.uniform1i(E.uPattern,1),t.uniform1i(E.uMode,H?0:S.mode==="none"?1:S.mode==="halftone"?3:2),t.uniform1i(E.uPatSize,M?.size??2),t.uniform1f(E.uPatLevels,M?.levels??4);let F=bt(qe(y,S.animate));t.uniform2i(E.uShift,F.x,F.y),t.uniform1f(E.uShiftCells,F.cells),t.uniform1f(E.uStrength,S.strength),t.uniform1f(E.uCell,S.cell);let $=S.angle*Math.PI/180;t.uniform2f(E.uRot,Math.cos($),Math.sin($));let z=D=>{let j=new Float32Array(48);return D.forEach((Z,ae)=>j.set(Z,ae*3)),j};if(t.uniform3fv(E.uPal,z(r.map(D=>[D[0]/255,D[1]/255,D[2]/255]))),t.uniform3fv(E.uPalLin,z(r.map(D=>D.map(j=>te(j/255))))),t.uniform3fv(E.uPalLab,z(r.map(D=>de(D)))),t.uniform1i(E.uPalCount,r.length),oe(T,T.width,T.height),t.bindTexture(t.TEXTURE_2D,b.texture),t.texParameteri(t.TEXTURE_2D,t.TEXTURE_MIN_FILTER,t.LINEAR),H){let D=K(T);c=vt(D,r,S.mode,S.strength),t.bindTexture(t.TEXTURE_2D,B),t.texImage2D(t.TEXTURE_2D,0,t.RGBA8,c.width,c.height,0,t.RGBA,t.UNSIGNED_BYTE,c.data)}else c=null}function K(b){let y=new Uint8ClampedArray(b.width*b.height*4);return t.bindFramebuffer(t.FRAMEBUFFER,b.framebuffer),t.readPixels(0,0,b.width,b.height,t.RGBA,t.UNSIGNED_BYTE,y),t.bindFramebuffer(t.FRAMEBUFFER,null),{width:b.width,height:b.height,data:y}}function dn(b){if(p||!e.width||!e.height)return!1;let y=o.source.kind==="generated"?le(o.generator?.glsl??"","scene").program:void 0;if(o.source.kind==="generated"&&!y||!y&&(l||i||!f)&&!fe()&&!f)return!1;o.palette.kind==="auto"&&d===null&&ue();let S=o.dither,E=S.mode!=="none"&&S.mode!=="floyd-steinberg"&&S.mode!=="atkinson",M=!!y||l||i||ke(o).kind!=="none"||o.effects.some(ee=>ee.enabled)?null:`${h}|${m}|${e.width}x${e.height}|${E?qe(b,S.animate):0}`;if(M!==null&&M===v&&s)return!1;if(v=M,ge(),t.bindVertexArray(g),t.disable(t.BLEND),y){let ee=Math.min(e.width,Math.max(T.width*2,480)),me=Math.max(1,Math.round(ee*e.height/e.width));(!L||L.width!==ee||L.height!==me)&&(_(L),L=W(ee,me,t.LINEAR)),re({name:o.source.ref,glsl:"",params:o.generator.params,intensity:1,enabled:!0},y,{texture:N},L,b),U=o.generator.glsl,o.palette.kind==="auto"&&d===null&&ue(),u={width:ee,height:me}}J(R,y?L.texture:N);let F=R.uniforms,$=e.width/e.height,z=u.width/u.height;t.uniform2f(F.uCover,z>$?$/z:1,z>$?1:z/$);let D=i?{kind:"none",amount:0,speed:1}:ke(o);t.uniform1i(F.uMotion,D.kind==="drift"?1:D.kind==="flow"?2:0),t.uniform1f(F.uAmount,D.amount),t.uniform1f(F.uSpeed,D.speed),t.uniform1f(F.uTime,b);let j=Lt(o.feel);t.uniform1i(F.uGradeOn,j.on?1:0),j.on&&t.uniform4f(F.uGrade,j.warmth,j.vignette,j.glow,j.haze);let Z=!Ve(o.tone);if(t.uniform1i(F.uToneOn,Z?1:0),Z){let{slope:ee,gamma:me}=Xe(o.tone);t.uniform1f(F.uToneSlope,ee),t.uniform1f(F.uToneGamma,me)}oe(I,I.width,I.height);let ae=I,Oe=C;for(let ee of o.effects){if(!ee.enabled)continue;let{program:me}=le(ee.glsl);me&&(re(ee,me,ae,Oe,b),[ae,Oe]=[Oe,ae])}return Re(ae,b),J(k,c?B:T.texture),t.uniform1f(k.uniforms.uFlipY,1),oe(null,e.width,e.height),s=!0,!0}let ct=b=>{b.preventDefault(),p=!0},ut=()=>{p=!1,q()};return e.addEventListener("webglcontextlost",ct),e.addEventListener("webglcontextrestored",ut),q(),{setSource(b){a=b,l=typeof HTMLVideoElement<"u"&&b instanceof HTMLVideoElement,f=!1,m++,p||fe(),ue()},setScene(b){let y=mt(b);if(!y.ok)return y;if(!p){let S=[];if(y.scene.effects.forEach((E,H)=>{if(!E.enabled)return;let{program:M,log:F}=le(E.glsl);M||S.push(`effects[${H}]: ${F}`)}),y.scene.source.kind==="generated"){let{program:E,log:H}=le(y.scene.generator.glsl,"scene");E||S.push(`generator: ${H}`)}if(S.length)return{ok:!1,errors:S}}return o=structuredClone(y.scene),h++,ue(),{ok:!0}},checkEffect(b){if(p)return{ok:!1,log:Ye["context-lost"]};let{program:y,log:S}=le(b);return{ok:!!y,log:S}},checkGenerator(b){if(p)return{ok:!1,log:Ye["context-lost"]};let{program:y,log:S}=le(b,"scene");return{ok:!!y,log:S}},render:dn,readGrid(){return!s||!T||p?{width:1,height:1,data:new Uint8ClampedArray(4)}:c?{width:c.width,height:c.height,data:new Uint8ClampedArray(c.data)}:K(T)},setAudio(b){x=b},setStaged(b){i=b,v=null},palette:()=>r.map(b=>[...b]),scene:()=>structuredClone(o),toPNG(b){let y=this.readGrid(),S=Math.max(1,Math.floor(b??jn(y.width))),E=Ne(y.width,y.height);E.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(y.data),y.width,y.height),0,0);let H=Ne(y.width*S,y.height*S),M=H.getContext("2d");return M.imageSmoothingEnabled=!1,M.drawImage(E,0,0,H.width,H.height),new Promise((F,$)=>{H.toBlob(z=>z?F(z):$(new Error("The browser could not encode the PNG.")),"image/png")})},resize(b,y){e.width=Math.max(1,Math.round(b)),e.height=Math.max(1,Math.round(y))},dispose(){e.removeEventListener("webglcontextlost",ct),e.removeEventListener("webglcontextrestored",ut),t.getExtension("WEBGL_lose_context")?.loseContext()}}}function Ut(e){let n=[],t=e.length,o=0,r=0;for(let a=0;a<8;a++){let l=a===7?t:Math.max(o+1,Math.round(t*Math.pow(2,a-7)*.9)),f=0;for(let p=o;p<l;p++)f+=e[p];let u=f/(Math.max(1,l-o)*255);n.push(u),r+=u,o=l}return{energy:r/8,bands:n}}function Xn(e,n){let t=e.sampleRate*4,o=e.createBuffer(1,t,e.sampleRate),r=o.getChannelData(0),a=0,l=0,f=0,u=0;for(let s=0;s<t;s++){let c=Math.random()*2-1;n==="white"?r[s]=c*.5:n==="pink"?(a=.99765*a+c*.099046,l=.963*l+c*.2965164,f=.57*f+c*1.0526913,r[s]=(a+l+f+c*.1848)*.12):(u=(u+.02*c)/1.02,r[s]=u*3.2)}let p=Math.floor(e.sampleRate*.05);for(let s=0;s<p;s++){let c=s/p;r[s]=r[s]*c+r[t-p+s]*(1-c)}return o}function Ot(){let e=null,n,t,o,r,a,l=Me,f=null,u=null,p=null,s="none",c=null,m=!1,h={},v=(k,N)=>{let B=k.createBufferSource();return B.buffer=h[N]??=Xn(k,N),B.loop=!0,B.start(),B},x=(k,N,B,w=.7)=>{let A=k.createBiquadFilter();return A.type=N,A.frequency.value=B,A.Q.value=w,A},i=(k,N)=>{let B=k.createGain();return B.gain.value=N,B},d=(k,N,B,w)=>{let A=k.createOscillator();A.frequency.value=N;let I=i(k,B);return A.connect(I).connect(w),A.start(),A};function g(k,N){if(N==="none")return null;let B=i(k,1);B.connect(t);let w=[],A,I=(C,...T)=>{let L=v(k,C);w.push(L),T.reduce((U,P)=>U.connect(P),L).connect(B)};if(N==="rain")I("white",x(k,"highpass",1400),x(k,"lowpass",9e3),i(k,.32)),I("pink",x(k,"bandpass",420,.5),i(k,.5));else if(N==="wind"){let C=x(k,"lowpass",520,1.2);w.push(d(k,.07,280,C.frequency),d(k,.19,90,C.frequency)),I("brown",C,i(k,.9))}else if(N==="room")I("brown",x(k,"lowpass",190),i(k,.7));else if(N==="water"){let C=i(k,.55);w.push(d(k,.11,.25,C.gain)),I("pink",x(k,"bandpass",760,.6),C),I("white",x(k,"highpass",4200),i(k,.05))}else{I("brown",x(k,"lowpass",480),i(k,.75));let C=i(k,0);I("white",x(k,"highpass",2600),C),A=setInterval(()=>{if(Math.random()>.55)return;let T=k.currentTime+Math.random()*.1;C.gain.setValueAtTime(.25+Math.random()*.5,T),C.gain.exponentialRampToValueAtTime(.001,T+.03+Math.random()*.06)},110)}return{stop(){A&&clearInterval(A),w.forEach(C=>{try{C.stop()}catch{}}),B.disconnect()}}}function R(){if(!e)return;let k=e.currentTime;n.gain.setTargetAtTime(m?0:l.master.gain,k,.05),t.gain.setTargetAtTime(l.ambience.gain,k,.05),o.gain.setTargetAtTime(l.music.gain,k,.05),l.ambience.kind!==s&&(c?.stop(),s=l.ambience.kind,c=g(e,s))}function G(){e&&(u&&u.src!==f&&(u.pause(),p?.disconnect(),u=null,p=null),f&&!u&&(u=new Audio(f),u.loop=!0,p=e.createMediaElementSource(u),p.connect(o),u.play().catch(()=>{})))}return{async start(){e||(e=new AudioContext,n=i(e,0),t=i(e,0),o=i(e,0),r=e.createAnalyser(),r.fftSize=512,r.smoothingTimeConstant=.82,a=new Uint8Array(r.frequencyBinCount),t.connect(n),o.connect(n),n.connect(r).connect(e.destination)),await e.resume(),R(),G(),u?.paused&&u.play().catch(()=>{})},started:()=>e!==null&&e.state==="running",setScene(k){l=k??Me,R()},setMusic(k){f=k,G()},levels(){return!e||e.state!=="running"?null:(r.getByteFrequencyData(a),Ut(a))},setMuted(k){m=k,R()},stop(){c?.stop(),c=null,s="none",u?.pause(),u=null,e?.close(),e=null}}}function Be(e,n,t,o,r,a){e.beginPath(),e.ellipse(n,t,o,r,0,0,Math.PI*2),e.fillStyle=a,e.fill()}function Vn(e,n,t,o){let r=e.createRadialGradient(n*.48,t*.4,0,n*.48,t*.4,n*.75);r.addColorStop(0,"#123e55"),r.addColorStop(.5,"#071c32"),r.addColorStop(1,"#020914"),e.fillStyle=r,e.fillRect(0,0,n,t),e.save(),e.globalCompositeOperation="screen";for(let l=0;l<9;l++){let f=t*(.12+l*.095);e.beginPath();for(let u=-20;u<=n+20;u+=12){let p=f+Math.sin(u*.018+o*.7+l*.9)*6;u===-20?e.moveTo(u,p):e.lineTo(u,p)}e.strokeStyle=`rgba(64, 199, 218, ${.035+l%3*.012})`,e.lineWidth=3,e.stroke()}e.restore();let a=(l,f,u)=>{let p=o*(.42+l*.03)+l,s=n*.5+Math.cos(p)*n*(.22+l*.015),c=t*.5+Math.sin(p*1.35)*t*.23,m=-Math.sin(p),h=Math.cos(p)*.72,v=Math.atan2(h,m),x=Math.sin(o*5.1+l*2.7)*.22;e.save(),e.translate(s,c),e.rotate(v),e.scale(f,f),e.shadowColor=u?"#ff547f":"#4ce4f0",e.shadowBlur=24,e.save(),e.translate(-50,0),e.rotate(x),e.beginPath(),e.moveTo(0,0),e.quadraticCurveTo(-36,-38,-52,-27),e.quadraticCurveTo(-42,0,-53,28),e.quadraticCurveTo(-27,35,0,0),e.fillStyle=u?"rgba(255,76,120,.82)":"rgba(68,211,224,.8)",e.fill(),e.restore();let i=e.createLinearGradient(-45,-20,54,22);i.addColorStop(0,u?"#ff4d77":"#38d3e0"),i.addColorStop(.48,"#f7e9d1"),i.addColorStop(1,u?"#ff9a6f":"#8bf3e9"),e.beginPath(),e.moveTo(-45,0),e.bezierCurveTo(-30,-28,25,-34,55,0),e.bezierCurveTo(25,34,-30,28,-45,0),e.fillStyle=i,e.fill(),Be(e,35,-8,3.2,3.2,"#071019"),e.restore()};a(.4,Math.max(.68,n/1050),!0),a(3,Math.max(.5,n/1350),!1)}function Kn(e,n,t,o){let r=e.createLinearGradient(0,0,0,t);r.addColorStop(0,"#344b64"),r.addColorStop(.5,"#75838e"),r.addColorStop(1,"#484955"),e.fillStyle=r,e.fillRect(0,0,n,t);let a=e.createRadialGradient(n*.74,t*.26,0,n*.74,t*.26,t*.45);a.addColorStop(0,"rgba(255,231,186,.32)"),a.addColorStop(1,"rgba(255,220,180,0)"),e.fillStyle=a,e.fillRect(0,0,n,t);let l=(u,p,s,c,m)=>{let h=(o*p*n+m*137)%(n*1.5)-n*.25;e.save(),e.filter=`blur(${Math.max(3,n/260)}px)`,e.globalAlpha=s,e.shadowColor=c?"#252936":"#66717d",e.shadowBlur=Math.max(10,n/70);for(let v=-2;v<9;v++){let x=(h+v*n*.19)%(n*1.5)-n*.25,i=Math.sin(o*.22+v*1.8+m)*t*.025,d=n*(.09+v%3*.015);Be(e,x,u+i,d,d*(.48+v%2*.1),c?"#3e4352":"#aab1b4")}e.restore()};l(t*.76,.018,.94,!0,2),l(t*.56,.027,.67,!1,4),l(t*.3,.012,.38,!1,7);let f=e.createLinearGradient(0,t*.45,0,t);f.addColorStop(0,"rgba(235,220,205,0)"),f.addColorStop(1,"rgba(233,192,157,.22)"),e.fillStyle=f,e.fillRect(0,0,n,t)}function Yn(e,n,t,o){let r=e.createRadialGradient(n*.5,t*.54,0,n*.5,t*.54,n*.72);r.addColorStop(0,"#273b38"),r.addColorStop(.55,"#101d22"),r.addColorStop(1,"#05090e"),e.fillStyle=r,e.fillRect(0,0,n,t);let a=.78+Math.sin(o*.55)*.14,l=n*.5+Math.sin(o*.16)*n*.02,f=t*.48+Math.cos(o*.2)*t*.015;e.save(),e.translate(l,f),e.rotate(Math.sin(o*.18)*.04),e.globalCompositeOperation="screen",e.shadowColor="#ff7895",e.shadowBlur=Math.max(20,n/30);let u=14;for(let s=0;s<u;s++){let c=s/u*Math.PI*2+o*.025,m=Math.min(n,t)*(.19+s%2*.035)*a;e.save(),e.rotate(c),e.translate(m*.56,0),e.rotate(Math.sin(o*.7+s)*.035);let h=e.createLinearGradient(0,-m*.15,m,m*.16);h.addColorStop(0,"rgba(255,189,183,.82)"),h.addColorStop(.65,s%2?"rgba(227,73,120,.68)":"rgba(255,112,139,.72)"),h.addColorStop(1,"rgba(91,32,90,.12)"),e.beginPath(),e.ellipse(m*.38,0,m*.48,m*.15*a,0,0,Math.PI*2),e.fillStyle=h,e.fill(),e.restore()}e.globalCompositeOperation="source-over";let p=e.createRadialGradient(0,0,0,0,0,t*.09);p.addColorStop(0,"#fff4b8"),p.addColorStop(.35,"#ef9e57"),p.addColorStop(1,"#55203c"),Be(e,0,0,t*.075,t*.075,p),e.restore(),e.globalCompositeOperation="screen";for(let s=0;s<18;s++){let c=(s*137+o*(4+s%4))%(n+80)-40,m=t-(s*83+o*(10+s%5))%(t*.85);Be(e,c,m,1.2+s%3,1.2+s%3,`rgba(255,196,137,${.08+s%4*.035})`)}e.globalCompositeOperation="source-over"}var Qn={"living-koi":Vn,"drifting-cloud":Kn,"blooming-flower":Yn};function Ht(e,n,t,o,r){n.save(),n.clearRect(0,0,t,o),Qn[e](n,t,o,r),n.restore()}function $t(e,n,t,o){let r=e.length/4,a=new Float32Array(r),l=new Float32Array(r),f=0,u=0,p=0;for(let s=0;s<r;s++){let c=s*4,m=(e[c]*.2126+e[c+1]*.7152+e[c+2]*.0722)/255;a[s]=m;let h=o?Math.abs(m-n[s]):0;l[s]=h,f+=m,u+=h,p+=s%t*m}return{luma:a,difference:l,brightness:f/r,motion:Math.min(1,u/r*12),centroidX:f>.001&&t>1?p/f/(t-1):.5}}function zt(e,n,t,o,r,a){if(e==="motion-cells")return t[o]*a*7;let l=Math.abs(n[o+1]-n[o-1])+Math.abs(n[o+r]-n[o-r]);return e==="edge-echo"?Math.max(t[o]*a*4.5,l*a*1.35):Math.max(n[o]*.72,l*a*1.8,t[o]*a*3)}var qt={"motion-cells":.045,"edge-echo":.045,"tracked-grid":.11};function jt(e){return e.source.kind==="procedural"||(e.treatments??[]).some(n=>n.enabled)||(e.living??[]).some(n=>n.enabled)}var ie=128,he=72,Jn={light:9,balanced:13,full:18};function Ze(e){return typeof HTMLVideoElement<"u"&&e instanceof HTMLVideoElement?{w:e.videoWidth,h:e.videoHeight}:typeof HTMLImageElement<"u"&&e instanceof HTMLImageElement?{w:e.naturalWidth,h:e.naturalHeight}:{w:e.width,h:e.height}}function Zn(e,n,t,o,r,a){let{w:l,h:f}=Ze(n);if(!l||!f)return;let u=a.kind==="none"?0:a.amount,p=Math.max(t/l,o/f)*(1+u*2),s=l*p,c=f*p,m=a.kind==="drift",h=(t-s)/2+(m?Math.sin(r*a.speed)*t*u:0),v=(o-c)/2+(m?Math.cos(r*a.speed*.5)*o*u*.55:0);if(a.kind!=="flow"){e.drawImage(n,h,v,s,c);return}let x=t*u,i=Math.PI*2,d=Math.min(Math.max(Math.ceil(i*x/.75),48),640);for(let g=0;g<d;g++){let R=Math.sin(r*a.speed*2+g*(i/d))*x;e.drawImage(n,0,f/d*g,l,f/d+1,h+R,v+c/d*g,s,c/d+1)}}function Wt(e=960,n=540){let t=document.createElement("canvas"),o=document.createElement("canvas"),r=document.createElement("canvas");r.width=ie,r.height=he;let a=t.getContext("2d"),l=o.getContext("2d"),f=r.getContext("2d",{willReadFrequently:!0}),u=document.createElement("canvas"),p=u.getContext("2d"),s=a,c=0,m=0,h=(w,A)=>{w===c&&A===m||(c=t.width=o.width=u.width=w,m=t.height=o.height=u.height=A)};h(e,n);let v=null,x=null,i={kind:"none",amount:0,speed:1},d=new Float32Array(ie*he),g=!1,R=-1/0,G=[],k={brightness:0,motion:0,centroidX:.5};function N(w,A){let I=w.region,C=I.x*c,T=I.y*m,L=I.width*c,U=I.height*m;if(a.save(),a.beginPath(),w.mask&&w.mask.length>=3?(w.mask.forEach((P,O)=>O?a.lineTo(P.x*c,P.y*m):a.moveTo(P.x*c,P.y*m)),a.closePath()):a.rect(C,T,L,U),a.clip(),w.kind==="rain"){a.strokeStyle=w.color??"#a9c9e8",a.globalAlpha=.12+w.intensity*.3,a.lineWidth=Math.max(1,c/1200);let P=Math.round(18+w.intensity*75);for(let O=0;O<P;O++){let W=O*.61803398875%1,_=C+(W+A*w.speed*.035)%1*L,V=T+(O*.371+A*w.speed*.42)%1*U;a.beginPath(),a.moveTo(_,V),a.lineTo(_-L*.008,V+U*.055),a.stroke()}}else if(w.kind==="fire"){a.globalAlpha=.72+w.intensity*.2;for(let O=0;O<9;O++){let W=T+U/9*O,_=U/9+1,V=Math.sin(A*w.speed*7+O*1.7)*L*.025*w.intensity*(1-O/9);a.drawImage(o,C,W,L,_,C+V,W,L,_)}}else{let P=.8+Math.sin(A*w.speed*8)*.08+Math.sin(A*w.speed*13.7)*.04,O=C+L*.5,W=T+U*.65,_=a.createRadialGradient(O,W,0,O,W,Math.max(L,U)*1.5);_.addColorStop(0,w.color??"#ff9b38"),_.addColorStop(1,"rgba(255,130,30,0)"),a.restore(),a.save(),a.globalCompositeOperation="screen",a.globalAlpha=w.intensity*.16*P,a.fillStyle=_,a.fillRect(C-L,T-U,L*3,U*3)}a.restore()}function B(w,A,I,C,T){let L=c/960,U=w.cellSize*L,P=c/ie,O=m/he,W=T==="light"?2:T==="balanced"?1.35:1,_=Math.max(w.kind==="tracked-grid"?2:1,Math.round(U/P*W)),V=w.kind==="tracked-grid"?0:w.glow*7*L;p.clearRect(0,0,c,m);let q=p;q.save(),q.fillStyle=w.color;for(let ge=1;ge<he-1;ge+=_)for(let fe=1;fe<ie-1;fe+=_){let be=(fe*73856093^ge*19349663)>>>0;if(be%1e3/1e3>w.density)continue;let ue=ge*ie+fe,le=zt(w.kind,A,I,ue,ie,w.response);if(le<qt[w.kind])continue;q.globalAlpha=Math.min(.78,le)*(.3+w.glow*.7);let oe=U*(.55+Math.min(1,le)*.75),J=fe*P,re=ge*O;if(w.kind==="motion-cells")q.fillRect(J-oe/2,re-oe/2,oe,Math.max(2,oe*.35));else if(w.kind==="edge-echo")q.beginPath(),q.arc(J,re,Math.max(1.5,oe*.24),0,Math.PI*2),q.fill();else{let Re=`rgb(${C[ue*4]} ${C[ue*4+1]} ${C[ue*4+2]})`;q.strokeStyle=be%7<5?Re:w.color,q.fillStyle=be%11===0?w.color:Re,q.lineWidth=Math.max(1,oe*.12);let K=Math.max(1.5,oe*.3);be%3===0?(q.beginPath(),q.moveTo(J-K,re),q.lineTo(J+K,re),q.moveTo(J,re-K),q.lineTo(J,re+K),q.stroke()):be%3===1?q.strokeRect(J-K,re-K,K*2,K*2):q.fillRect(J-K*.55,re-K*.55,K*1.1,K*1.1)}}q.restore(),s.save(),s.globalCompositeOperation="lighter",V>.5&&(s.filter=`blur(${V.toFixed(1)}px)`,s.drawImage(u,0,0),s.filter="none"),s.drawImage(u,0,0),s.restore()}return{canvas:t,setMedia(w){if(v=w,g=!1,G.length=0,w){let A=Ze(w);A.w&&A.h&&h(960,Math.max(2,Math.round(960*A.h/A.w)))}else h(960,540)},setScene(w,A){x=w,i=A},update(w,A=!1){if(!x)return!1;let I=x.quality??"balanced";if(!A&&g&&w>=R&&w-R<1/Jn[I])return!1;let C=Math.min(.25,Math.max(0,w-R));if(R=w,v&&x.source.kind!=="procedural"){let P=Ze(v);if(!P.w||!P.h)return!1;Math.abs(c/m-P.w/P.h)>.01&&h(960,Math.max(2,Math.round(960*P.h/P.w)))}if(l.clearRect(0,0,c,m),x.source.kind==="procedural")Ht(x.source.ref,l,c,m,w);else if(v)Zn(l,v,c,m,w,i);else return!1;f.clearRect(0,0,ie,he),f.drawImage(o,0,0,ie,he);let T;try{T=f.getImageData(0,0,ie,he).data}catch{return a.clearRect(0,0,c,m),a.drawImage(o,0,0),!0}let L=$t(T,d,ie,g);k.brightness+=(L.brightness-k.brightness)*.08,k.motion+=(L.motion-k.motion)*.12,k.centroidX+=(L.centroidX-k.centroidX)*.1;let U=(x.treatments??[]).filter(P=>P.enabled);a.clearRect(0,0,c,m),a.fillStyle="#000",a.fillRect(0,0,c,m),a.save(),a.globalAlpha=U.length?Math.max(...U.map(P=>P.sourceVisibility)):1,a.drawImage(o,0,0),a.restore();for(let P of x.living??[])P.enabled&&N(P,w);return(x.treatments??[]).forEach((P,O)=>{if(!P.enabled)return;let W=G[O]??=new Float32Array(ie*he),_=Math.exp(-C/Math.max(.05,P.trail));for(let V=0;V<W.length;V++)W[V]=Math.max(L.difference[V],W[V]*_);B(P,L.luma,W,T,I)}),d=L.luma,g=!0,!0},metrics:()=>({...k})}}var et={light:15,balanced:30,full:60};function tt(e){let n=Je(e),t=Wt(),o=Ot(),r=null,a=null,l=!1,f=null,u=0;function p(){if(!a){r&&f!=="media"&&(n.setSource(r),f="media");return}l=jt(a),t.setScene(a,ke(a)),l?(t.update(u,!0),f!=="stage"&&(n.setSource(t.canvas),f="stage")):r&&f!=="media"&&(n.setSource(r),f="media"),n.setStaged(l)}return{renderer:n,stage:t,sound:o,setMedia(s){r=s,t.setMedia(s),f==="media"&&(f=null),p()},setScene(s){let c=n.setScene(s);return c.ok?(a=n.scene(),p(),o.setScene(a.audio),{ok:!0,scene:a}):c},render(s){return u=s,l&&t.update(s),n.setAudio(o.levels()),n.render(s)},frames(){return{render:s=>this.render(s),readGrid:()=>n.readGrid(),palette:()=>n.palette(),scene:()=>n.scene()}},shape(){if(l||!r)return{width:t.canvas.width,height:t.canvas.height};let s=r;return{width:s.videoWidth||s.naturalWidth||s.width,height:s.videoHeight||s.naturalHeight||s.height}},dispose(){o.stop(),n.dispose()}}}function _t(e){return new Promise((n,t)=>{if(e.kind==="procedural"||e.kind==="generated"){n(null);return}if(e.kind==="image"){let r=new Image;r.onload=()=>n(r),r.onerror=()=>t(new Error("The scene's picture could not be read.")),r.src=e.dataUrl;return}let o=document.createElement("video");o.muted=!0,o.loop=!0,o.playsInline=!0,o.preload="auto",o.onloadeddata=()=>{o.play().catch(()=>{}),n(o)},o.onerror=()=>t(new Error("The scene's video could not be played by this browser.")),o.src=e.dataUrl})}var eo=e=>!e||e.brightness===0&&e.contrast===0;function Xt(e){return e.palette.kind==="preset"&&eo(e.tone)}function Vt(e){return{...structuredClone(e),effects:e.effects.map(n=>({...n,enabled:!1})),tone:{brightness:0,contrast:0},dither:{...e.dither,mode:"bayer8",grid:96,strength:1},palette:{kind:"preset",name:"greys4"}}}function Kt(e){let n=r=>r/255<=.04045?r/255/12.92:((r/255+.055)/1.055)**2.4,t=0,o=e.width*e.height;for(let r=0;r<o;r++)t+=.2126*n(e.data[r*4])+.7152*n(e.data[r*4+1])+.0722*n(e.data[r*4+2]);return o?t/o:0}var to=e=>e<=2?.24:.13;function Yt(e,n){let t=to(n);if(e>=t)return null;let o=Math.log(t)/Math.log(Math.max(e,.002));return{brightness:Math.min(.6,Math.round(-Math.log2(o)/3*100)/100),contrast:n<=2?.15:.1}}var no=["text mosaic","neon edges"];function se(e,n,t,o,r,a={}){return{id:e,label:n,help:t,apply:l=>{let f={...structuredClone(l),dither:{...l.dither,...o},palette:structuredClone(r)};a.tone&&(f.tone={...a.tone}),a.effect&&!f.effects.some(u=>u.name===a.effect)&&f.effects.push(structuredClone(Ge.find(u=>u.name===a.effect)));for(let u of f.effects)no.includes(u.name)&&(u.enabled=u.name===a.effect);return f}}}var oo=Ge.find(e=>e.name==="text mosaic").params[0].value,nt={brightness:.15,contrast:.3},Qt=e=>e?.brightness===nt.brightness&&e.contrast===nt.contrast,ot=[se("bayer-1bit","1-bit Bayer","Black and white in a crisp ordered pattern.",{mode:"bayer4",grid:320},{kind:"preset",name:"mono"}),se("blue-mono","Blue noise","Black and white grain with no visible pattern.",{mode:"blue-noise",grid:480},{kind:"preset",name:"mono"}),se("newsprint","Newsprint dots","Ink dots on paper, like a newspaper photo.",{mode:"halftone",grid:640,cell:6,angle:45},{kind:"preset",name:"ink-paper"}),se("atkinson","Atkinson","The soft organic dither of early desktop computers.",{mode:"atkinson",grid:320},{kind:"preset",name:"mono"}),se("dusk","Dusk, 8 colours","Purple to gold in eight colours.",{mode:"bayer8",grid:320},{kind:"preset",name:"dusk8"}),se("moss","Moss handheld","Four greens, like an old handheld console.",{mode:"bayer4",grid:240},{kind:"preset",name:"moss4"}),se("auto","Own colours","Eight colours picked from the picture itself.",{mode:"blue-noise",grid:400},{kind:"auto",count:8}),se("cinematic","Cinematic image","Fine grain and sixteen of the picture's own colours. Best general starting point.",{mode:"blue-noise",grid:720,strength:.85},{kind:"auto",count:16}),se("neon","Neon glow","Bright luminous edges on a dark background.",{mode:"bayer8",grid:480},{kind:"custom",colors:["#05030f","#2b0a57","#ff2bd6","#19e3ff","#f7ff8a"]},{effect:"neon edges"}),se("print-colour","Printed dots","A graphic print made from visible ink-like dots, in colour.",{mode:"halftone",grid:720,cell:7,angle:30},{kind:"auto",count:6}),se("text","Text mosaic","The picture rebuilt from characters.",{mode:"none",grid:oo*12},{kind:"custom",colors:["#020403","#0c4a29","#169a55","#2bff88","#d2ffe6"]},{effect:"text mosaic",tone:nt})];function Jt(e){let n=JSON.stringify(e);return ot.find(t=>JSON.stringify(t.apply(e))===n)?.id??""}function ne(e,n={},t=[]){let o=document.createElement(e),{class:r,...a}=n;return r&&(o.className=r),Object.assign(o,a),o.append(...t),o}function Zt(e,n,t){let o=n.format??(l=>String(l)),r=ne("span",{class:"readout",textContent:o(n.value)}),a=ne("input",{type:"range",min:String(n.min),max:String(n.max),step:String(n.step),value:String(n.value)});return a.addEventListener("input",()=>{let l=Number(a.value);r.textContent=o(l),t(l)}),ne("label",{class:"field"},[ne("span",{class:"field-head"},[e,r]),a])}function Te(e,n,t=""){let o=ne("button",{type:"button",textContent:e,class:t});return o.addEventListener("click",n),o}var ro=1,rt=new Map,De=e=>window.parent.postMessage({jsonrpc:"2.0",...e},"*"),it=(e,n)=>new Promise((t,o)=>{let r=ro++;rt.set(r,{done:t,fail:o}),De({id:r,method:e,params:n})}),ce=ne("p",{className:"note",textContent:"Waiting for the scene\u2026"});ce.setAttribute("role","status");var st=ne("canvas",{}),on=ne("div",{className:"chips"}),rn=ne("div",{className:"knobs"}),we=ne("input",{type:"text",placeholder:"Ask for a change: warmer light, more fog\u2026"});we.setAttribute("aria-label","Ask for a change");we.addEventListener("keydown",e=>{e.key==="Enter"&&!e.isComposing&&(e.preventDefault(),lt())});var an=ne("div",{className:"chips"});document.body.append(st,ce,on,rn,ne("div",{class:"ask"},[we,Te("Send",()=>void lt())]),an);var Y=null,pe=null;async function at(e,n){let t=await it("tools/call",{name:e,arguments:n}),o=(t.content??[]).map(r=>r.text??"").join(`
+`);if(t.isError)throw new Error(o);return o}var Ue=e=>{ce.textContent=e instanceof Error?e.message:String(e)};async function lt(){let e=we.value.trim();if(e)try{await it("ui/message",{role:"user",content:{type:"text",text:e}}),we.value=""}catch{ce.textContent="This app does not let the scene write in the chat. Type it there instead."}}var en=0;function tn(e,n){!Y||!pe||!Y.setScene(e).ok||(pe.scene=e,clearTimeout(en),en=window.setTimeout(()=>{at("adjust_shown",{of:e.source.ref,patch:n}).then(()=>{ce.textContent=""},Ue)},350))}var xe=null;function ao(e,n){let t=Qt(n.tone)||xe&&JSON.stringify(n.tone)===JSON.stringify(xe),o=e.apply(t?{...n,tone:{brightness:0,contrast:0}}:n);return xe=null,!Y||!Xt(o)||!Y.setScene(Vt(o)).ok?o:(Y.render(performance.now()/1e3),xe=Yt(Kt(Y.renderer.readGrid()),ve(o.palette).length),xe?{...o,tone:{...xe}}:o)}function sn(){let e=pe.scene,n=Jt(e);on.replaceChildren(...ot.map(t=>{let o=Te(t.label,()=>{let r=ao(t,pe.scene);tn(r,{dither:r.dither,palette:r.palette,effects:r.effects,...r.tone?{tone:r.tone}:{}}),sn()});return o.setAttribute("aria-pressed",String(t.id===n)),o.title=t.help,o})),rn.replaceChildren(...(e.generator?.params??[]).map((t,o)=>Zt(t.label,{min:t.min,max:t.max,step:(t.max-t.min)/100||.01,value:t.value,format:r=>String(Math.round(r*100)/100)},r=>{let a=structuredClone(pe.scene);a.generator.params[o].value=r,tn(a,{generator:{params:a.generator.params}})}))),an.replaceChildren(Te("Make it my new tab",async()=>{ce.textContent="Handing it to Chrome\u2026";try{ce.textContent=await at("use_as_new_tab",{})}catch{ce.textContent="Chrome needs one more step.",we.value="Put this scene on my new tab",lt()}}),Te("Open the full studio",async()=>{try{await at("open_studio",{})}catch(t){Ue(t)}}))}async function io(e){pe=e;try{Y??=tt(st),Y.setMedia(await _t(e.source));let n=Y.setScene(e.scene);if(!n.ok)throw new Error(n.errors.join("; "));ln(),ce.textContent="",sn()}catch(n){Ue(n)}}function ln(){if(!Y)return;let e=st.clientWidth,n=Math.min(2,devicePixelRatio||1);Y.renderer.resize(e*n,e*n*9/16)}new ResizeObserver(()=>{ln(),De({method:"ui/notifications/size-changed",params:{width:document.documentElement.clientWidth,height:document.body.offsetHeight}})}).observe(document.body);var nn=-1/0,cn=e=>{Y&&pe&&e-nn>=1e3/et[pe.scene.quality??"balanced"]-2&&(nn=e,Y.render(e/1e3)),requestAnimationFrame(cn)};requestAnimationFrame(cn);var un=e=>{e?.theme&&(document.documentElement.style.colorScheme=e.theme)};window.addEventListener("message",e=>{if(e.source!==window.parent)return;let n=e.data;if(!(!n||typeof n!="object")){if(n.method===void 0){let t=rt.get(n.id??-1);t&&(rt.delete(n.id),n.error?t.fail(new Error(n.error.message??"The app refused.")):t.done(n.result));return}if(n.method==="ui/notifications/tool-result"){let t=n.params?._meta?.["vibe-curator/bundle"];t?io(t):ce.textContent="The scene is playing in the studio."}else n.method==="ui/notifications/host-context-changed"?un(n.params):n.id!==void 0&&(n.method==="ui/resource-teardown"&&(Y?.dispose(),Y=null),De({id:n.id,result:{}}))}});it("ui/initialize",{protocolVersion:"2026-01-26",appInfo:{name:"vibe-curator",version:"2.1.0"},clientInfo:{name:"vibe-curator",version:"2.1.0"},appCapabilities:{availableDisplayModes:["inline","fullscreen"]},capabilities:{}}).then(e=>{un(e.hostContext),De({method:"ui/notifications/initialized",params:{}})}).catch(Ue);})();
+</script></body></html>

@@ -97,7 +97,7 @@ function openBrowser(url) {
   if (chrome) run(chrome, () => run(usual)); else run(usual);
 }
 
-const bridge = await createBridge({ webDir, port: Number(process.env.VIBE_PORT) || 0, open: openBrowser, keys: keysFromEnv(process.env) });
+const bridge = await createBridge({ webDir, port: Number(process.env.VIBE_PORT) || 0, open: openBrowser, connectWaitMs: process.env.VIBE_BROWSER === 'none' ? 3000 : undefined, keys: keysFromEnv(process.env) });
 
 if (args[0] === 'serve') {
   // One long-running server for "call". Its address and token are noted where only this user can read them.

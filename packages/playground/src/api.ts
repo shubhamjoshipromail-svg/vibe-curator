@@ -11,6 +11,10 @@ export interface PageApi {
   patchScene(patch: unknown): SceneResult;
   addEffect(effect: unknown): SceneResult;
   screenshot(): Promise<Blob>;
+  /** Four moments of the open scene in one picture, and what was measured about them. */
+  frames(): Promise<{ mime: string; base64: string; notes: string }>;
+  /** The scene file for showing inside a chat: no music, and a photo made small enough to send. */
+  bundleForChat(): Promise<unknown>;
   exportAs(format: string, options?: { seconds?: number; fps?: number; scale?: number; caption?: string }): Promise<Blob>;
   describe(): unknown;
   /** Start from one of the built-in animated scenes. */
@@ -23,7 +27,9 @@ export interface PageApi {
   /** Open a picture made entirely by code. Compiled first; a scene of the same name is refined in place. */
   createGenerated(generated: unknown, lookId?: string): SceneResult;
   /** Change the open generated scene by replacing pieces of its code. Compiled first; on failure nothing changes. */
-  editGenerated(edits: unknown): SceneResult;
+  editGenerated(edits: unknown, sliders?: unknown): SceneResult;
+  /** Show a line from the agent under the ask box. */
+  say(text: string): void;
   /** Have the person's own text model write a whole generated scene from a description. */
   generateScene(prompt: string): Promise<{ name: string; notes: string; attempts: number; reviews: number }>;
   /** Hand the open scene to the new tab extension in this browser. */

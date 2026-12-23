@@ -225,6 +225,24 @@ export function renderGif(renderer: Frames, opts: LoopOptions = {}): Blob {
 }
 
 /** Record the scene's loop with the browser's own video recorder. Takes as long as the clip is. */
+/**
+ * Wait, even in a tab that is not in front. Browsers slow a hidden page's
+ * timers (a worker's too) until a recording turns into a slideshow, but not
+ * messages, so a hidden page passes itself messages until the time has come.
+ */
+export async function pause(ms: number): Promise<void> {
+  if (typeof document === 'undefined' || !document.hidden) return new Promise((r) => setTimeout(r, ms));
+  const end = performance.now() + ms;
+  const { port1, port2 } = new MessageChannel();
+  do { await new Promise<void>((r) => { port1.onmessage = () => r(); port2.postMessage(0); }); } while (performance.now() < end);
+  port1.close();
+}
+
+/** Refuse a recording that got so few frames that it would play as a slideshow. */
+export function enoughFrames(got: number, seconds: number, fps: number): void {
+  if (got < (seconds * fps) / 4) throw new Error(`The recording came out broken: only ${got} frames in ${Math.round(seconds)} seconds. Nothing was saved. Bring the preview tab to the front, leave it there while it records, and try again.`);
+}
+
 export async function recordVideo(renderer: Frames, opts: LoopOptions = {}): Promise<Blob> {
   if (typeof MediaRecorder === 'undefined') throw new Error('This browser cannot record video.');
   renderer.render(0);
@@ -259,7 +277,7 @@ export async function recordVideo(renderer: Frames, opts: LoopOptions = {}): Pro
     small.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(grid.data), grid.width, grid.height), 0, 0);
     ctx.drawImage(small, 0, 0, big.width, big.height);
     track.requestFrame?.();
-    await new Promise((r) => setTimeout(r, 1000 / fps));
+    await pause(1000 / fps);
   }
   recorder.stop();
   await stopped;

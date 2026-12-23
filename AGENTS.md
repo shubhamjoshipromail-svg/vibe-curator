@@ -89,6 +89,28 @@ readable by that user only. The command line has its own door on the server
 (`/cli/call`) and its own token; the page's token must not open it. When you
 add or change a tool, check `START.md` still tells the truth.
 
+**No keys: the agent brings its own tools.** Agents that make images (Codex,
+ChatGPT, Antigravity) use that and hand the file to `create_scene`; the others
+draw by code. Never word anything so an agent asks a person for a key.
+
+**The studio lives where the agent is.** `open_studio in_agent=true` gives the
+address for an agent's own browser pane and stops the server opening Chrome.
+The server keeps the open scene in memory (`/agent/keep`), so the studio can
+move or be refreshed without losing it. The new tab extension answers only in
+Chrome, so `use_as_new_tab` moves the studio there when it has to. What the
+person types in "Ask your agent" waits on the server until the agent calls
+`wait_for_person`. For chats that draw tool interfaces (MCP Apps), `show_scene`
+hands the scene to `web/inline.html`, built from `inline-entry.ts`: one file,
+no network, controls sent back as `adjust_shown`, which the model never sees.
+
+**Time is part of the product.** Each call an agent makes costs several
+seconds of its thinking, far more than the work itself. So a tool that changes
+the scene sends back `frames` (four moments in one picture, and what was
+measured), the set-up fetches only `packages/plugin` (2 MB; the whole
+repository is 150), and `create_generated_scene` takes the palette with the
+first draft. Before adding a step to `START.md`, see if an existing answer can
+carry it. Never save time by dropping a look at the result.
+
 **The page has one pitch.** Describe a scene, your own AI draws it, it becomes
 your new tab. The home page leads with that, and a scene drawn by code shows
 four panels (its own controls, look, sound, use it) with everything else under
@@ -134,8 +156,9 @@ box and edits in words.
 **The clip for sharing** (`packages/playground/src/clip.ts`, format `clip`) is
 a video, tall or near square to fit the scene, drawn on a 2D canvas around the scene's frames: the sentence the
 scene was drawn from, the scene, three other looks, and where it came from.
-It is recorded in real time by the browser, paced by the clock, so a tab in
-the background records slowly. The page remembers the sentence only while
+It is recorded in real time by the browser, paced by
+`pause` in the engine's `export.ts`, because a hidden page's timers slow to a
+crawl; a recording with too few frames is refused, never saved. The page remembers the sentence only while
 the scene is open (`madeFrom`); it is not a scene field.
 
 **What happens to a new photo.** `alive.ts` gives a still a gentle drift.
@@ -242,15 +265,30 @@ The extension bundles the engine at build time by importing
 `../../packages/engine/src/...`. Engine changes reach extension users only
 when a new extension version is built and published.
 
+**The released extension does not change, and nothing here may break it.**
+People install it once and it can take the store days to approve another, so
+the studio fits scenes to the extension, never the other way round.
+`packages/plugin/extension` is the released build itself, byte for byte what
+is in the store apart from `key`; agents have people load it from there, so
+nobody builds it. `forNewTab` in the playground's `newtab.ts` turns anything
+the released player does not know (a newer dither mode, palette, treatment)
+into its nearest equal on the way to the new tab. `published-extension.test.ts`
+hands every look, gallery scene, mode and built-in effect to that released
+build and fails if it would refuse one, or if shaders gain a helper it lacks.
+When it fails, change `forNewTab` or the scene. Never edit
+`packages/plugin/extension` by hand, and do not run `npm run release` in
+`chrome-extension` to make the test pass: that is for a new version the owner
+has decided to publish, and it refuses to replace a released one.
+
 **What needs a store release and what does not.** New looks, palettes used in
 scenes, agent-written effects and whole new scenes are data inside a scene
 file: people load them with no release. A release is needed only when the
 player itself changes: a new dither mode, a new scene field, a change to the
-effect harness, or anything in the extension's own pages. If you add a scene
-field, older published extensions will refuse files that use it, so say so in
-the pull request.
+effect harness, or anything in the extension's own pages. An extension
+ignores a scene field it does not know, and refuses a value it does not know,
+so give every new value a line in `forNewTab`.
 
-**Try it locally.** `npm ci && npm run build` in `chrome-extension`, then
+**Try a change to it locally.** `npm ci && npm run build` in `chrome-extension`, then
 `chrome://extensions` → Developer mode → Load unpacked → the `dist` folder.
 The `key` in `public/manifest.json` gives that copy a fixed id, which the
 studio knows (`LOCAL_BUILD_ID` in `newtab.ts`), so nobody copies an id. The
@@ -285,7 +323,12 @@ scripts; `tests/manifest.test.ts` checks that.
   above about 480 pixels across.
 - Video export records in real time with the browser's recorder, so the format
   (WebM or MP4) depends on the browser.
-- The plugin drives one preview tab. Two tabs on the same address take turns.
+- The plugin drives one preview tab, the one opened last. It starts empty, and
+  the one before it is disconnected.
+- Run end to end with real agents: Claude and Codex (painting with its own
+  tool, and drawing by code). Gemini CLI, Antigravity, Cursor and VS Code were
+  not. The scene in the chat was checked against a stand-in written from the MCP Apps
+  specification, not inside a real chat app.
 - Only Chromium has been checked by hand. Safari and Firefox are untested.
 - Effects keep their own clock, so a GIF or video loop is seamless for motion
   but not necessarily for an effect.

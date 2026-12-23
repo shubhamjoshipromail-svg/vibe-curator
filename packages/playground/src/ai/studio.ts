@@ -35,6 +35,8 @@ export interface AiHost {
   patchScene(patch: unknown): SceneResult;
   /** The picture on screen before any effect, small enough to send. Null for a built-in animated scene. */
   sourcePicture(): Promise<Media | null>;
+  /** How to ask the agent that opened this page, or null when no agent is connected. */
+  agent(): ((text: string) => void) | null;
   /** Redraw the control panel after something changed. */
   rebuild(): void;
 }
@@ -310,6 +312,7 @@ const drafts = { effect: '', change: '', picture: '', style: STYLES[0], music: '
     text.addEventListener('input', () => { drafts.picture = text.value; });
     const note = el('p', { class: 'notice' });
     const can = capabilities(settings()).image;
+    const agent = host.agent();
     const make: HTMLButtonElement = button('Make the picture', async () => {
       make.disabled = true;
       note.textContent = 'Making the picture. This takes about fifteen seconds…';
@@ -318,11 +321,11 @@ const drafts = { effect: '', change: '', picture: '', style: STYLES[0], music: '
     }, 'primary');
     dialog.replaceChildren(
       el('h1', { textContent: 'Describe a picture' }),
-      el('p', { class: 'sub', textContent: can ? `Made by ${can === 'openai' ? 'OpenAI' : 'Gemini'} with your key (${modelFor(settings(), `${can}.image`)}). Costs you about a cent.` : 'This needs an OpenAI or Gemini key of your own.' }),
+      el('p', { class: 'sub', textContent: can ? `Made by ${can === 'openai' ? 'OpenAI' : 'Gemini'} with your key (${modelFor(settings(), `${can}.image`)}). Costs you about a cent.` : agent ? 'Your agent makes it with its own image tool if it has one (Codex, ChatGPT and Antigravity do), or draws it as code. No key needed.' : 'Your coding agent can make this with no key: open the studio from it. Or add an OpenAI or Gemini key of your own.' }),
       text,
       select('Style', STYLES.map((s) => ({ value: s, label: s })), drafts.style, (v) => { drafts.style = v; }),
       note,
-      el('div', { class: 'row end' }, can ? [button('Cancel', () => dialog.close()), make] : [button('Cancel', () => dialog.close()), button('Add a key', openKeys, 'primary')]),
+      el('div', { class: 'row end' }, can ? [button('Cancel', () => dialog.close()), make] : [button('Cancel', () => dialog.close()), agent ? button('Ask my agent', () => { if (!drafts.picture.trim()) { note.textContent = 'Describe the picture first.'; return; } agent(`Make this picture with your own image tool if you have one (otherwise draw it as code), open it here and bring it to life: ${drafts.picture}. Style: ${drafts.style}.`); dialog.close(); }, 'primary') : button('Add a key', openKeys, 'primary')]),
     );
     if (!dialog.open) dialog.showModal();
     text.focus();
@@ -356,6 +359,8 @@ const drafts = { effect: '', change: '', picture: '', style: STYLES[0], music: '
 
   function openScene(initial?: string) {
     if (initial !== undefined && initial.trim()) drafts.scene = initial;
+    const agent = host.agent();
+    if (agent && initial?.trim() && !capabilities(settings()).text) { agent(`Draw this scene: ${drafts.scene}`); return; }
     const text = el('textarea', { rows: 4, value: drafts.scene, placeholder: 'Three koi circling slowly in a dark pond, lily pads drifting above them' });
     text.setAttribute('aria-label', 'Describe the scene');
     text.addEventListener('input', () => { drafts.scene = text.value; });
@@ -400,6 +405,8 @@ const drafts = { effect: '', change: '', picture: '', style: STYLES[0], music: '
         el('p', { class: 'sub', textContent: `${PROVIDER_NAMES[can]} writes the picture as code, is shown its own frames, and fixes what it sees, twice. You watch each draft arrive. It takes about four minutes and is paid for on your key.` }),
         el('div', { class: 'row end' }, [button('Cancel', () => dialog.close()), button(`Draw it with ${PROVIDER_NAMES[can]}`, () => void start(), 'primary')]),
         el('div', { class: 'row end' }, [copyPrompt]),
+      ] : agent ? [
+        el('div', { class: 'row end' }, [button('Cancel', () => dialog.close()), button('Ask my agent', () => { if (!drafts.scene.trim()) { note.textContent = 'Describe the scene first.'; return; } agent(`Draw this scene: ${drafts.scene}`); dialog.close(); }, 'primary')]),
       ] : [
         el('h3', { textContent: 'With the coding agent you already have. No key, nothing extra to pay.' }),
         el('p', { class: 'sub', textContent: 'Claude Code, Codex, Cursor or a local model can draw it using the Vibe Curator plugin: it writes the scene, looks at a screenshot and corrects itself. Add the plugin once (the README has one line for each agent), then paste this prompt to it.' }),
@@ -435,6 +442,8 @@ const drafts = { effect: '', change: '', picture: '', style: STYLES[0], music: '
       const line = el('p', { class: failed ? 'notice' : 'sub ai-status', textContent: status });
       line.setAttribute('role', 'status');
       out.push(line);
+    } else if (host.agent()) {
+      out.pop(); // the box at the top of the panel does this
     } else {
       out.push(el('p', { class: 'sub', textContent: 'Tell your agent what to change and it edits just that part. Or add a key and type the change here.' }), button('Add a key', openKeys));
     }
@@ -461,6 +470,13 @@ const drafts = { effect: '', change: '', picture: '', style: STYLES[0], music: '
     const out: Node[] = [];
     const line = el('p', { class: failed ? 'notice' : 'sub ai-status', textContent: status });
     line.setAttribute('role', 'status');
+    if (!can.text && !can.image && !can.music && host.agent()) {
+      return [
+        el('p', { class: 'sub', textContent: 'Ask your agent in the box at the top. It can write effects, bring a picture to life and draw whole scenes, with no key.' }),
+        el('div', { class: 'row' }, [button('Describe a scene…', () => openScene()), button('Describe a picture…', openPicture)]),
+        button('Use a key of my own instead', openKeys, 'link'),
+      ];
+    }
     if (!can.text && !can.image && !can.music) {
       return [
         el('p', { class: 'sub', textContent: 'Describe an effect, a picture or music and have it made for you, using a key of your own or a model on your own machine. Optional. An agent connected through the plugin can already write effects and place living effects itself, with no key.' }),

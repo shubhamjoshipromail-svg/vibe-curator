@@ -194,3 +194,8 @@ details details { margin-left: 0; }
 .swatches input[type="color"] { width: 30px; height: 30px; padding: 0; border: 1px solid var(--line, #333); border-radius: 6px; background: none; cursor: pointer; }
 textarea.code { width: 100%; box-sizing: border-box; margin-top: 8px; font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; overflow: auto; tab-size: 2; resize: vertical; }
 .making-fold .notice { white-space: pre-wrap; font: 11px/1.4 ui-monospace, Menlo, monospace; }
+
+.agent-box:empty { display: none; }
+.agent-box { margin-top: 12px; }
+.agent-box h3 { margin: 0 0 6px; }
+.agent-box textarea { width: 100%; box-sizing: border-box; }

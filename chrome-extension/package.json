@@ -8,6 +8,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "package": "npm run build && node scripts/package.mjs",
+    "release": "npm run build && node scripts/release.mjs",
     "verify": "npm run typecheck && npm test && npm run build && node scripts/verify-build.mjs"
   },
   "devDependencies": {

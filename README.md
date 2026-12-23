@@ -6,7 +6,7 @@
 
 *Drawn from one sentence: "A hot air balloon festival at sunrise over rolling hills". It is code running live, not a video.*
 
-Paste this into Claude Code, Codex, Cursor or any agent that can run commands:
+Paste this into Claude Code, Codex, Antigravity, Gemini CLI, Cursor or any agent that can run commands:
 
 ```
 Set up https://github.com/shubhamjoshipromail-svg/vibe-curator and draw me a scene.
@@ -19,6 +19,11 @@ own screenshots and fixes them, and shows it to you in a tab. It is not a
 video and there is no photo underneath. Then you tell it where the picture
 should live, and it puts it there: your new tab, a window on your desktop, a
 GIF. All of it happens in the chat, on the AI plan you already pay for.
+
+**It uses what your agent can already do.** No keys. Claude draws the scene as
+code. Codex can also paint a picture on your ChatGPT plan and bring it to life.
+The studio, with the sliders and a box to type changes into, opens inside your
+agent's own window when it has a browser pane, and in Chrome when it does not.
 
 Have a photo or a clip instead? Say *use this picture* with its path and it
 becomes a living, dithered scene the same way.
@@ -207,7 +212,7 @@ This repository contains a working multi-model generative media studio—not mer
 | Surface | Current beta | Distribution |
 |---|---|---|
 | Web and API | live, auto-deployed from `main` | [Railway production](https://vibe-curator-production.up.railway.app) |
-| Chrome extension | `0.1.1` published — `0.2.0` is the store candidate | [Chrome Web Store](https://chromewebstore.google.com/detail/vibe-curator/niamjnjkmfnlpcejieffodipboacfdnm) |
+| Chrome extension | `0.1.2` published — `0.2.0` is the store candidate | [Chrome Web Store](https://chromewebstore.google.com/detail/vibe-curator/niamjnjkmfnlpcejieffodipboacfdnm) |
 | macOS app | next technical tester: `0.1.1-beta.4`, Apple silicon | [GitHub Releases](https://github.com/shubhamjoshipromail-svg/vibe-curator/releases) |
 
 The web surface deploys automatically from `main`. Source images come from
@@ -216,7 +221,7 @@ optional still-image motion draft from Gemini Veo.
 
 > **Extension note.** `0.2.0` adds the master Vibe switch, the opt-in Google
 > Search background, and the ability to receive your *own* generated scenes. The
-> published `0.1.1` accepts only built-in scenes, so sending a generated one
+> published `0.1.2` accepts only built-in scenes, so sending a generated one
 > asks you to update rather than failing silently.
 
 The web beta and extension are public. The macOS DMG is an ad-hoc-signed,
@@ -314,7 +319,7 @@ The isolated [`chrome-extension/`](chrome-extension/) package is a production-mi
 - requests only `storage` and `offscreen`, with no browsing, tab, scripting, content-script, or broad host access;
 - packages all executable code locally while allowing only validated first-party curated image/MP3 media.
 
-Version `0.1.1` is approved and installable from the [Chrome Web Store](https://chromewebstore.google.com/detail/vibe-curator/niamjnjkmfnlpcejieffodipboacfdnm). It preserves Gmail, Images, Google Apps, and Account equivalents in the extension-owned New Tab interface. Chrome-owned footer/customization UI remains controlled by Chrome and the user's appearance settings.
+Version `0.1.2` is approved and installable from the [Chrome Web Store](https://chromewebstore.google.com/detail/vibe-curator/niamjnjkmfnlpcejieffodipboacfdnm). It preserves Gmail, Images, Google Apps, and Account equivalents in the extension-owned New Tab interface. Chrome-owned footer/customization UI remains controlled by Chrome and the user's appearance settings.
 
 After `npm --prefix chrome-extension ci`, run `npm run verify:chrome` and `npm run package:chrome` from the repository root. Privacy details, permission rationale, website-ID setup, and manual loading steps are in the [Chrome extension guide](chrome-extension/README.md).
 
@@ -338,7 +343,7 @@ After `npm --prefix chrome-extension ci`, run `npm run verify:chrome` and `npm r
 | Curated/community Market model | Working prototype | Collection folders and remixable preset cards |
 | Performance-aware rendering | Working | 15 fps Explore, 30 fps Labs, 60 fps Player; hidden-tab suspension |
 | Railway web deployment | Shipped | Production app at `vibe-curator-production.up.railway.app` |
-| Chrome extension | Shipped | Web Store `0.1.1`, MV3, stable production item ID |
+| Chrome extension | Shipped | Web Store `0.1.2`, MV3, stable production item ID |
 | Native application | Technical-tester release channel | Tauri 2 Apple-silicon `0.1.1-beta.4` artifact prepared before publication, wallpaper window, tray controls, hosted editor |
 | Cloud accounts and credits | Working beta | Better Auth guests, Google-ready account linking, Postgres credit ledger |
 

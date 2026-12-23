@@ -21,9 +21,17 @@ guide them through if the extension is missing), `export_scene` with `html`
 opened in an app window for the desktop, or a GIF or video to share. One
 question or instruction at a time.
 
+If you have a browser or preview pane of your own that the person can see, call
+`open_studio` with `in_agent` true before anything else and open the address it
+returns there; otherwise the studio opens in their Chrome. In an app that shows
+tool interfaces in the chat, call `show_scene` when the scene is ready. After
+you hand over, call `wait_for_person`: the studio has a box where they type to
+you. Do what it returns, then wait again with `said` (one line they see there); stop after about five quiet minutes.
+
 ## The loop
 
-1. `get_guide` once. It lists the looks, dither modes, palettes, built-in
+1. `get_guide` once (`topic` `scene` or `picture` leaves out what you do not
+   need). It lists the looks, dither modes, palettes, built-in
    effects, every field's allowed range, and the contract for writing effects.
 2. `create_scene` with an absolute path to an image, a video, or a `.vibe.json`,
    (an iPhone's HEIC photo is converted on a Mac; elsewhere convert it first),
@@ -32,9 +40,12 @@ question or instruction at a time.
    When the person describes something to see rather than giving a file ("koi
    in a pond", "a city in the rain"), write it yourself with
    `create_generated_scene`: see "Writing a whole scene" below.
-3. `screenshot`. Look at it. This is the only way to know what the person sees.
-4. Change it with `update_scene` (a partial scene: only the fields to change)
-   or `add_effect` (a shader you write). Then `screenshot` again.
+3. Look at the picture that comes back: four moments, up to a minute apart, and
+   what was measured. Every tool that changes the scene sends one, so a separate
+   `screenshot` is rarely needed.
+4. List what is wrong, then change it all in as few calls as you can:
+   `update_scene` (only the fields to change), `edit_generated_scene`, or
+   `add_effect` (a shader you write).
 5. Repeat 4 until it matches what was asked. Then `export_scene` for a file,
    or `save_project` to keep it in the person's library in the tab.
 
@@ -83,7 +94,7 @@ of effects that are off; name one without its code and it keeps it.
 - **Living effects** animate part of a still: `rain`, `fire` (sways the
   picture's own flame; put the region on a real flame or candle), and
   `light-flicker`. Each has a `region` in 0-to-1 fractions from the top left.
-  Take a screenshot first and place the region on what you see, with
+  Look at the picture first and place the region on what you see, with
   `motion.kind` `none` if it must sit exactly.
 - **Sound.** `audio.ambience.kind` is a synthesised bed: `rain`, `wind`,
   `fire`, `room`, `water`. `set_music` attaches an audio file the person
@@ -96,23 +107,20 @@ of effects that are off; name one without its code and it keeps it.
 - **Performance.** `quality` is `light` (15 frames a second), `balanced` (30)
   or `full` (60). Choose `light` for a wallpaper that runs all day.
 
-## Generated pictures and music
+## Pictures, clips and music, with no key
 
-You write effects and place living effects yourself; that costs the person
-nothing. Three tools go further by spending the person's own provider key, if
-they have added one in the page (Keys) or shared one from the environment:
+- **You can make images** (Codex, ChatGPT and Antigravity can): for a painted
+  or photographic picture use your own image tool, wide, no words in it, then
+  `create_scene` with the file it saved, and bring it to life.
+- **You cannot** (Claude Code): draw the scene as code. Do not ask for a key.
+- **Video:** `create_scene` takes an MP4. Use your own video tool if you have
+  one; otherwise say you cannot make clips, and offer a scene drawn as code,
+  which moves already. The person can also bring a clip made in another app.
 
-- `generate_image` makes a new source picture and opens it as a scene.
-- `generate_music` makes about 30 seconds of looping music and attaches it.
-- `direct_scene` has a model that can see place living effects and choose an
-  ambience. If you can see screenshots, do this yourself with `update_scene`.
-
-`get_guide` returns `generation: { text, image, music }`. A `null` means that
-kind is not set up: say so and tell the person to open Keys in the preview
-tab, or carry on with a file they already have. Each call costs them real
-money (about a cent for a picture, up to around ten cents for music), so use these only
-when they ask for something to be generated, and do not retry in a loop.
-There is no video generation.
+`generate_image`, `generate_music` and `direct_scene` spend the person's own
+provider key. Use them only when `get_guide` shows one is set up (`generation`)
+and they asked for something to be generated. Never suggest adding one, and do
+not retry in a loop.
 
 ## Writing a whole scene
 
@@ -124,22 +132,24 @@ separates a good scene from a blob on a gradient.
 
 Work the way a person would paint it:
 
-1. Get the composition up first: background, the main subject as a clear
-   silhouette, nothing else. `screenshot`.
+Plan all of it before you write, and send it whole, with its `palette`: one
+good draft and one round of fixes beats five small steps. In the plan:
+
+1. The composition: background, and the main subject as a clear silhouette.
 2. Make the subject move the way the real thing does. A fish bends from head to
    tail; a flame is eaten away more the higher it goes; a petal opens from its
-   base. Take two screenshots a few seconds apart and compare them: if only the
+   base. Compare the first two moments in the picture: if only the
    position changed, it is not alive yet.
 3. Add depth (a far layer, a near layer), light from one direction, and small
    things with lives of their own (pollen, sparks, rain, stars).
-4. Send the same `name` again each time. That replaces the code and keeps the
-   look, colours and sound.
+4. Fix faults with `edit_generated_scene`, all in one call. Sending the same
+   `name` again replaces the whole code and keeps the look, colours and sound.
 5. Judge it at the real size. The dither turns fine detail to noise, so favour
    large shapes and strong contrast. Try two looks with `update_scene`:
    `cinematic` keeps your colours, `dusk` or `moss` remap them.
 6. Give it sound with `update_scene` (`audio.ambience.kind`), then save.
 
-Before each screenshot review, go through the physics checklist in the
+At each look, go through the physics checklist in the
 contract against what you see: rain and snow fall down and smoke rises, water
 reflects by mirroring the world about the waterline, things in front of the
 water are drawn after the reflection, there is one light, and the subject
@@ -185,4 +195,4 @@ or played on the New Tab page of the Vibe Curator Chrome extension with its
 
 The first tool call opens the tab. If a call says the preview tab did not
 connect, give the person the address from the message and ask them to open it.
-One tab at a time: a second tab on the same address will fight the first.
+One studio at a time: opening the address again moves it there, with the scene in it.

@@ -106,3 +106,65 @@ test('reads keys from the environment only when sharing is switched on', () => {
   assert.deepEqual(keysFromEnv({ ...env, VIBE_SHARE_KEYS: '1' }), { anthropic: 'a', openai: 'o', gemini: 'g', elevenlabs: 'e' });
   assert.deepEqual(keysFromEnv({ VIBE_SHARE_KEYS: '1', GEMINI_API_KEY: 'gg', GOOGLE_API_KEY: 'g' }), { gemini: 'gg' });
 });
+
+test('the newest preview tab takes over, and the one before it is told to stop', async () => {
+  const { bridge, base } = await start();
+  const poll = (tab) => fetch(base + '/agent/next', { method: 'POST', headers: { ...hdr(bridge), 'X-Vibe-Tab': tab } });
+  const old = poll('one');
+  await new Promise((r) => setTimeout(r, 50));
+  const fresh = poll('two');
+  assert.equal((await old).status, 409);
+  assert.equal((await poll('one')).status, 409, 'it cannot come back');
+  const answer = bridge.send('get_scene');
+  const cmd = await (await fresh).json();
+  assert.equal(cmd.type, 'get_scene');
+  await fetch(base + '/agent/result', { method: 'POST', headers: hdr(bridge), body: JSON.stringify({ id: cmd.id, ok: true, data: 1 }) });
+  assert.equal(await answer, 1);
+  await bridge.close();
+});
+
+test('a new tab is given the scene the last one had, and the last one can no longer change it', async () => {
+  const { bridge, base } = await start();
+  const as = (tab, path, body) => fetch(base + path, { method: 'POST', headers: { ...hdr(bridge), 'X-Vibe-Tab': tab }, body });
+  const kept = () => fetch(base + '/agent/kept', { headers: hdr(bridge) });
+  assert.equal((await kept()).status, 204);
+  const one = as('one', '/agent/next');
+  await as('one', '/agent/keep', '{"scene":1}');
+  assert.deepEqual(await (await kept()).json(), { scene: 1 });
+  const two = as('two', '/agent/next');
+  await one;
+  assert.equal((await as('one', '/agent/keep', '{"scene":2}')).status, 409);
+  assert.deepEqual(await (await kept()).json(), { scene: 1 });
+  assert.equal((await fetch(base + '/agent/kept')).status, 403);
+  await bridge.close(); await two.catch(() => {});
+});
+
+test('what the person types in the studio reaches the waiting agent, or is kept until it looks', async () => {
+  const { bridge, base } = await start();
+  const ask = async (text) => (await fetch(base + '/agent/ask', { method: 'POST', headers: hdr(bridge), body: JSON.stringify({ text }) })).json();
+  const waiting = bridge.nextAsk(2000);
+  assert.deepEqual(await ask('foggier'), { listening: true });
+  assert.equal(await waiting, 'foggier');
+  assert.deepEqual(await ask('warmer'), { listening: false });
+  assert.equal(await bridge.nextAsk(10), 'warmer');
+  assert.equal(await bridge.nextAsk(10), null);
+  bridge.putBack('again');
+  assert.equal(await bridge.nextAsk(10), 'again');
+  await bridge.close();
+});
+
+test('a studio meant for the agent\'s own browser does not open another, until the scene has to be in Chrome', async () => {
+  const { bridge, base, opened } = await start();
+  assert.equal(bridge.studioForAgent(), bridge.url);
+  await assert.rejects(bridge.send('get_scene'), /did not connect/);
+  assert.equal(opened.length, 0);
+  const poll = (tab, from) => fetch(base + '/agent/next', { method: 'POST', headers: { ...hdr(bridge), 'X-Vibe-Tab': tab, ...(from ? { 'X-Vibe-From': from } : {}) } }).catch(() => {});
+  void poll('pane');
+  await new Promise((r) => setTimeout(r, 50));
+  const moved = bridge.moveToChrome();
+  assert.match(opened[0], /#agent=.*&from=server/);
+  void poll('chrome', 'server');
+  assert.equal(await moved, true);
+  assert.equal(await bridge.moveToChrome(), false, 'it is already there');
+  await bridge.close();
+});
