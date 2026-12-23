@@ -332,3 +332,30 @@ test('an agent is told to use its own picture tool, never to ask for a key', asy
   const said = (await mcp.handle({ jsonrpc: '2.0', id: 0, method: 'initialize', params: {} })).result.instructions;
   assert.match(said, /your own image/i); assert.match(said, /do not ask for (one|a key)/i);
 });
+
+test('an edit can move sliders too, and a field nobody knows is refused, not ignored', async () => {
+  const f = fake();
+  await call(createMcp(f.bridge), 'edit_generated_scene', { sliders: { Snowfall: 0.75 } });
+  assert.deepEqual(f.sent[0], { type: 'edit_generated', edits: [], sliders: { Snowfall: 0.75 } });
+  const g = fake();
+  const r = await call(createMcp(g.bridge), 'edit_generated_scene', { edits: [{ find: 'a', replace: 'b' }], bogus: 1 });
+  assert.equal(r.result.isError, true); assert.match(r.result.content[0].text, /bogus/); assert.match(r.result.content[0].text, /sliders/);
+  assert.equal(g.sent.length, 0);
+});
+
+test('the person sees in the studio when their request is done', async () => {
+  const f = fake(); const said = ['more snow', null, null]; f.bridge.nextAsk = async () => said.shift();
+  const mcp = createMcp(f.bridge);
+  await call(mcp, 'wait_for_person');
+  assert.equal(f.sent.length, 0);
+  await call(mcp, 'wait_for_person', { said: 'Heavier snow now.' });
+  assert.deepEqual(f.sent[0], { type: 'say', text: 'Heavier snow now.' });
+  await call(mcp, 'wait_for_person');
+  assert.equal(f.sent.length, 1);
+});
+
+test('get_scene leaves out the code of effects that are off, and keeps the scene\'s own', async () => {
+  const f = fake({ get_scene: { ok: true, scene: { generator: { glsl: 'MINE', params: [] }, effects: [{ name: 'off one', enabled: false, glsl: 'LONG' }] } } });
+  const t = (await call(createMcp(f.bridge), 'get_scene')).result.content[0].text;
+  assert.match(t, /MINE/); assert.match(t, /off one/); assert.doesNotMatch(t, /LONG/);
+});

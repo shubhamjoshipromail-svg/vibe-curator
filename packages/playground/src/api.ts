@@ -27,7 +27,9 @@ export interface PageApi {
   /** Open a picture made entirely by code. Compiled first; a scene of the same name is refined in place. */
   createGenerated(generated: unknown, lookId?: string): SceneResult;
   /** Change the open generated scene by replacing pieces of its code. Compiled first; on failure nothing changes. */
-  editGenerated(edits: unknown): SceneResult;
+  editGenerated(edits: unknown, sliders?: unknown): SceneResult;
+  /** Show a line from the agent under the ask box. */
+  say(text: string): void;
   /** Have the person's own text model write a whole generated scene from a description. */
   generateScene(prompt: string): Promise<{ name: string; notes: string; attempts: number; reviews: number }>;
   /** Hand the open scene to the new tab extension in this browser. */

@@ -894,13 +894,22 @@ function studio() {
       return sendToNewTab(await currentBundle(), undefined, extensionIds(typeof localStorage === 'undefined' ? undefined : localStorage));
     },
 
-    editGenerated(edits) {
+    say(text) { agentNote.textContent = text; },
+
+    editGenerated(edits, sliders) {
       if (!hasSource || scene.source.kind !== 'generated' || !scene.generator) return refused(['The open scene is not a generated one. Use create_generated_scene first.']);
+      const params = structuredClone(scene.generator.params);
+      for (const [label, value] of Object.entries((sliders ?? {}) as Record<string, unknown>)) {
+        const p = params.find((x) => x.label.toLowerCase() === label.toLowerCase());
+        if (!p || typeof value !== 'number') return refused([p ? `The slider "${label}" needs a number.` : `There is no slider called "${label}". This scene has: ${params.map((x) => x.label).join(', ') || 'none'}.`]);
+        p.value = value;
+      }
+      if (Array.isArray(edits) && !edits.length) return api.setScene({ ...scene, generator: { ...scene.generator, params } });
       const edited = applyEdits(scene.generator.glsl, edits);
       if (!edited.ok) return refused([edited.error]);
       const compiled = runtime.renderer.checkGenerator(edited.glsl);
       if (!compiled.ok) return refused([`After the edit the scene did not compile, so nothing changed:\n${compiled.log}`]);
-      return api.setScene({ ...scene, generator: { ...scene.generator, glsl: edited.glsl } });
+      return api.setScene({ ...scene, generator: { glsl: edited.glsl, params } });
     },
 
     aiAvailable: () => ai.available(),

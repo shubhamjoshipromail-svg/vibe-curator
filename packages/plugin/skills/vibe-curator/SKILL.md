@@ -26,7 +26,7 @@ If you have a browser or preview pane of your own that the person can see, call
 returns there; otherwise the studio opens in their Chrome. In an app that shows
 tool interfaces in the chat, call `show_scene` when the scene is ready. After
 you hand over, call `wait_for_person`: the studio has a box where they type to
-you. Do what it returns, then wait again; stop after about five quiet minutes.
+you. Do what it returns, then wait again with `said` (one line they see there); stop after about five quiet minutes.
 
 ## The loop
 

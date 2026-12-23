@@ -126,5 +126,5 @@ window.addEventListener('message', (e) => {
   } else if (m.method === 'ui/notifications/host-context-changed') theme(m.params as { theme?: string });
   else if (m.id !== undefined) { if (m.method === 'ui/resource-teardown') { runtime?.dispose(); runtime = null; } send({ id: m.id, result: {} }); }
 });
-void request<{ hostContext?: { theme?: string } }>('ui/initialize', { protocolVersion: '2026-01-26', appInfo: { name: 'vibe-curator', version: '2.0.0' }, clientInfo: { name: 'vibe-curator', version: '2.0.0' }, appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] }, capabilities: {} })
+void request<{ hostContext?: { theme?: string } }>('ui/initialize', { protocolVersion: '2026-01-26', appInfo: { name: 'vibe-curator', version: '2.1.0' }, clientInfo: { name: 'vibe-curator', version: '2.1.0' }, appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] }, capabilities: {} })
   .then((r) => { theme(r.hostContext); send({ method: 'ui/notifications/initialized', params: {} }); }).catch(say);

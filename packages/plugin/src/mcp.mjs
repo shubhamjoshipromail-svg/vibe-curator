@@ -98,7 +98,8 @@ export const TOOLS = [
   { name: 'edit_generated_scene',
     description: 'Change the open generated scene a little without rewriting it: replace pieces of its code. Use this for every follow-up ("smaller glows", "warmer lights", "slower water"); resend the whole scene only for a different picture. Read the code first with get_scene (generator.glsl). Each `find` must be copied exactly and match one place only. The result is compiled first; if an edit does not fit or does not compile, nothing changes and you are told why. Sliders, look, colours and sound are kept.',
     inputSchema: obj({ edits: { type: 'array', description: 'Replacements, applied in order.', items: obj({ find: { type: 'string', description: 'Text exactly as it is in the code, long enough to appear once.' }, replace: { type: 'string' } }, ['find', 'replace']) },
-      palette: { type: 'array', items: { type: 'string' }, description: 'The whole new palette, 2 to 16 hex colours, when the edit changes a colour. A colour that is not in the palette cannot show.' } }, ['edits']) },
+      sliders: { type: 'object', description: 'Sliders to move, by label: {"Snowfall": 0.75}. Can be sent with edits or alone.' },
+      palette: { type: 'array', items: { type: 'string' }, description: 'The whole new palette, 2 to 16 hex colours, when the edit changes a colour. A colour that is not in the palette cannot show.' } }) },
   { name: 'get_scene', description: 'Return the current scene document. For a generated scene its code is in generator.glsl.', inputSchema: obj({}) },
   { name: 'update_scene',
     description: 'Change the scene with a JSON merge patch: send only the fields to change, e.g. {"dither":{"mode":"atkinson","grid":240},"tone":{"brightness":0.3}}. Arrays replace whole. If anything is out of range nothing changes and every problem is listed.',
@@ -139,7 +140,8 @@ export const TOOLS = [
     inputSchema: obj({}), _meta: { ui: { resourceUri: UI_URI }, 'ui/resourceUri': UI_URI } },
   { name: 'wait_for_person',
     description: 'Wait for the person to type in the studio\'s "Ask your agent" box and return their words. Use it after you hand a scene over: do what they ask, then wait again. It returns after `seconds` with nothing if they are quiet; stop after about five quiet minutes and tell them to say so in the chat when they want more.',
-    inputSchema: obj({ seconds: { type: 'number', description: '1 to 100. Default 50, which fits every agent\'s time limit.' } }) },
+    inputSchema: obj({ seconds: { type: 'number', description: '1 to 100. Default 50, which fits every agent\'s time limit.' },
+      said: { type: 'string', description: 'One line for the person about what you just did. It appears in the studio, where they are looking.' } }) },
   { name: 'get_guide', description: 'Return the looks, dither modes, palettes, built-in effects, the allowed range of every scene field, and the contract for writing effects.', inputSchema: obj({ topic: { type: 'string', enum: ['scene', 'picture'], description: '`scene` when you will draw it as code, `picture` when they gave you an image or clip. Leaves out what the other needs.' } }) },
 ];
 
@@ -149,10 +151,10 @@ const failure = (t) => ({ content: [{ type: 'text', text: t }], isError: true })
 const readable = (scene) => (Array.isArray(scene?.effects)
   ? { ...scene, effects: scene.effects.map((e) => { if (e.enabled) return e; const { glsl, ...rest } = e; return rest; }) } : scene);
 /** What a tool that changed the scene sends back. The code of a generated scene is left out: whoever sent it has it. */
-const changed = (scene) => {
+const changed = (scene, keepCode = false) => {
   if (!scene) return scene;
   const out = { ...scene };
-  if (out.generator) out.generator = { ...out.generator, glsl: '(as you sent it; get_scene returns it)' };
+  if (out.generator && !keepCode) out.generator = { ...out.generator, glsl: '(as you sent it; get_scene returns it)' };
   if (Array.isArray(out.effects)) {
     const off = out.effects.filter((e) => !e.enabled).map((e) => e.name);
     out.effects = out.effects.filter((e) => e.enabled);
@@ -183,6 +185,7 @@ export function createMcp(bridge, { cwd = process.cwd(), extension = EXTENSION, 
     const coloured = await bridge.send('patch', { patch: { palette: { kind: 'custom', colors: palette } } });
     return coloured.ok ? { result: coloured, note: '' } : { result: r, note: `\nIts palette was not used: ${coloured.errors.join('; ')}` };
   };
+  let owed = false; // the person asked for something in the studio and has not been told it is done
   let drawsUi = false;
   const calls = new Map(); // running waits by message id, so a cancelled one gives the words back
   const tools = {
@@ -201,10 +204,14 @@ export function createMcp(bridge, { cwd = process.cwd(), extension = EXTENSION, 
       const r = await bridge.send('patch', { patch });
       return r.ok ? text('Applied.') : failure(r.errors.join('; '));
     },
-    async wait_for_person({ seconds }, signal) {
+    async wait_for_person({ seconds, said }, signal) {
+      const line = String(said ?? '').trim() || (owed ? 'Done. Anything else?' : '');
+      owed = false;
+      if (line) await bridge.send('say', { text: line }).catch(() => { /* the studio is closed; they can read the chat */ });
       const words = await bridge.nextAsk(Math.min(100, Math.max(1, Number(seconds) || 50)) * 1000, signal);
       if (!words) return text('Nothing typed yet. Wait again if they are still working in the studio.');
-      return { ...text(`The person typed this in the studio:\n\n${words}\n\nTreat it as if they had said it in the chat. They may also have moved sliders: get_scene has the scene as it is now. When you are done, say so in one line and call wait_for_person again.`), _meta: { asked: words } };
+      owed = true;
+      return { ...text(`The person typed this in the studio:\n\n${words}\n\nTreat it as if they had said it in the chat. They may also have moved sliders: get_scene has the scene as it is now. When you are done, call wait_for_person again with "said": one line about what you did.`), _meta: { asked: words } };
     },
     async create_scene({ path, builtin, look }) {
       if (builtin) return showing(await bridge.send('open_builtin', { ref: String(builtin), look }), `Scene created. Preview: ${bridge.url}`);
@@ -227,7 +234,7 @@ export function createMcp(bridge, { cwd = process.cwd(), extension = EXTENSION, 
       const r = await bridge.send('load', { fileUrl: bridge.offerFile(shown), kind, name: basename(file), look, ref: file });
       return showing(r, `Scene created${kind === 'image' ? ', drifting gently' : ''}. Preview: ${bridge.url}${kind === 'image' ? '\nTo bring it further to life, add living effects where they belong in the picture (rain in a sky, sway in a flame), or an effect you write.' : ''}`);
     },
-    async get_scene() { return sceneReply(await bridge.send('get_scene'), 'Current scene:'); },
+    async get_scene() { const r = await bridge.send('get_scene'); return sceneReply(r.ok ? { ...r, scene: changed(r.scene, true) } : r, 'Current scene:'); },
     async update_scene({ patch }) {
       if (typeof patch !== 'object' || patch === null) return failure('Put the fields to change inside "patch", for example {"patch":{"tone":{"brightness":0.3}}}.');
       return showing(await bridge.send('patch', { patch }), 'Scene updated.');
@@ -247,9 +254,10 @@ export function createMcp(bridge, { cwd = process.cwd(), extension = EXTENSION, 
       const { result, note } = await withPalette(r, palette);
       return showing(result, `Generated scene is running. Preview: ${bridge.url}${note}`);
     },
-    async edit_generated_scene({ edits, palette }) {
-      if (!Array.isArray(edits) || !edits.length) return failure('Give `edits`: a list of {"find":"text copied from the code","replace":"what to put there"}. Read the code with get_scene first.');
-      const { result, note } = await withPalette(await bridge.send('edit_generated', { edits }), palette);
+    async edit_generated_scene({ edits, sliders, palette }) {
+      const moves = sliders && typeof sliders === 'object' && Object.keys(sliders).length ? sliders : null;
+      if ((!Array.isArray(edits) || !edits.length) && !moves) return failure('Give `edits`: a list of {"find":"text copied from the code","replace":"what to put there"}. Read the code with get_scene first.');
+      const { result, note } = await withPalette(await bridge.send('edit_generated', { edits: Array.isArray(edits) ? edits : [], ...(moves ? { sliders: moves } : {}) }), palette);
       return showing(result, `Edited; the rest of the scene is untouched.${note}`);
     },
     async save_project({ name, copy }) {
@@ -320,7 +328,7 @@ export function createMcp(bridge, { cwd = process.cwd(), extension = EXTENSION, 
         case 'initialize':
           drawsUi = Boolean(msg.params?.capabilities?.extensions?.[UI]);
           return reply({ protocolVersion: msg.params?.protocolVersion ?? '2024-11-05', capabilities: { tools: {}, resources: {}, extensions: { [UI]: {} } },
-            serverInfo: { name: 'vibe-curator', version: '2.0.0' },
+            serverInfo: { name: 'vibe-curator', version: '2.1.0' },
             instructions: FIRST_CONVERSATION });
         case 'ping': return reply({});
         case 'tools/list': return reply({ tools: drawsUi ? [...TOOLS, ADJUST] : TOOLS });
@@ -334,6 +342,12 @@ export function createMcp(bridge, { cwd = process.cwd(), extension = EXTENSION, 
         case 'tools/call': {
           const tool = tools[msg.params?.name];
           if (!tool) return reply(failure(`Unknown tool: ${msg.params?.name}`));
+          const schema = (msg.params.name === ADJUST.name ? ADJUST : TOOLS.find((t) => t.name === msg.params.name)).inputSchema;
+          const known = Object.keys(schema.properties);
+          const given = msg.params.arguments ?? {};
+          const strange = Object.keys(given).filter((k) => !known.includes(k));
+          // When something required is missing the tool itself explains better what to send.
+          if (strange.length && (schema.required ?? []).every((k) => k in given)) return reply(failure(`${msg.params.name} has no field called ${strange.join(', ')}, so nothing was done. It takes: ${known.join(', ') || 'nothing'}.`));
           const stop = new AbortController();
           calls.set(msg.id, stop);
           try {

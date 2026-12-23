@@ -325,6 +325,10 @@ scripts; `tests/manifest.test.ts` checks that.
   (WebM or MP4) depends on the browser.
 - The plugin drives one preview tab, the one opened last. It starts empty, and
   the one before it is disconnected.
+- Run end to end with real agents: Claude and Codex (painting with its own
+  tool, and drawing by code). Gemini CLI, Antigravity, Cursor and VS Code were
+  not. The scene in the chat was checked against a stand-in written from the MCP Apps
+  specification, not inside a real chat app.
 - Only Chromium has been checked by hand. Safari and Firefox are untested.
 - Effects keep their own clock, so a GIF or video loop is seamless for motion
   but not necessarily for an effect.

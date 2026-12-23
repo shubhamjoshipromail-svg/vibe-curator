@@ -53,8 +53,9 @@ node ~/vibe-curator/packages/plugin/bin/vibe-curator.mjs call get_guide topic=sc
 ```
 
 That prints everything you need to draw. The studio is the picture, its
-sliders, and a box where they can type to you. Use `topic=picture` if they gave
-you a picture or a clip, and skip to "A picture or clip" below. Read the guide
+sliders, and a box where they can type to you. Use `topic=picture` instead if
+they gave you a picture or a clip, or if you will make the picture with your own
+image tool, and skip to those sections below. Read the guide
 once, whole. You do not need to read the repository. Every tool is
 `call <tool>`; `tools` lists them.
 
@@ -105,7 +106,8 @@ node ~/vibe-curator/packages/plugin/bin/vibe-curator.mjs call edit_generated_sce
   --json '{"edits":[{"find":"const float GLOW_SIZE = 0.030;","replace":"const float GLOW_SIZE = 0.015;"}]}'
 ```
 
-An edit that does not match or does not compile changes nothing and says why.
+To move a slider, add `"sliders":{"Fireflies":30}` to the same call, or send it
+alone. An edit that does not match or does not compile changes nothing and says why.
 Send the whole scene again (same `name`) only when they want a different
 picture. They can also adjust it themselves in the tab: every number you
 named at the top of the code is a slider there, every colour a swatch, and
@@ -127,8 +129,9 @@ node ~/vibe-curator/packages/plugin/bin/vibe-curator.mjs call wait_for_person
 ```
 
 It returns the moment they press Send, with their words, or after 50 seconds
-with nothing. Do what they ask as if they had said it in the chat, answer in
-one line, and wait again. After about five quiet minutes stop, and tell them
+with nothing. Do what they ask as if they had said it in the chat, then
+wait again with one line about what you did, which they see in the studio:
+`call wait_for_person said="Heavier snow now."` After about five quiet minutes stop, and tell them
 to say so in the chat when they want more. If they answer in the chat first,
 that is fine too.
 

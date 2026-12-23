@@ -1,6 +1,6 @@
 {
   "name": "vibe-curator",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Describe a scene and your own agent draws it, live, in dithered pixels. Or bring a picture to life. It can become your Chrome new tab. Everything runs on your machine.",
   "author": { "name": "Vibe Curator" },
   "license": "MIT",
